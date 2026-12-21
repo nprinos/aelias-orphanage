@@ -125,3 +125,102 @@ export async function tryStartAudio(): Promise<void> {
 export function unlockAudioFromGesture(): void {
   void tryStartAudio();
 }
+
+// ---- Sound effects via the shared, gesture-unlocked Web Audio context ----
+// iPad/iOS Safari silently blocks `new Audio().play()` when it is not started from a user
+// gesture (e.g. the doorbell fired by the game clock). Buffers played through an AudioContext
+// that was resumed on the first tap keep working from timers.
+const sfxBuffers = new Map<string, Promise<AudioBuffer | null>>();
+let sfxUnlocked = false;
+
+function loadSfxBuffer(src: string): Promise<AudioBuffer | null> {
+  let pending = sfxBuffers.get(src);
+  if (!pending) {
+    pending = (async () => {
+      try {
+        const ctx = ensureContext();
+        const response = await fetch(src);
+        if (!response.ok) return null;
+        const data = await response.arrayBuffer();
+        return await ctx.decodeAudioData(data.slice(0));
+      } catch {
+        return null;
+      }
+    })();
+    sfxBuffers.set(src, pending);
+  }
+  return pending;
+}
+
+/** Call from a user gesture: resume the context and decode the given effects ahead of time. */
+export function unlockSfx(sources: string[]): void {
+  try {
+    const ctx = ensureContext();
+    if (ctx.state !== "running") {
+      void ctx.resume().then(() => {
+        if (ctx.state === "running") sfxUnlocked = true;
+      }).catch(() => undefined);
+    } else {
+      sfxUnlocked = true;
+    }
+    // Playing a silent 1-sample buffer inside the gesture helps older iOS unlock audio.
+    try {
+      const silent = ctx.createBuffer(1, 1, 22050);
+      const node = ctx.createBufferSource();
+      node.buffer = silent;
+      node.connect(ctx.destination);
+      node.start(0);
+    } catch {
+      /* ignore */
+    }
+    sources.forEach((src) => void loadSfxBuffer(src));
+  } catch {
+    /* Web Audio unavailable: HTMLAudio fallback is used. */
+  }
+}
+
+export function sfxContextState(): string {
+  return context ? context.state : "none";
+}
+
+function playElementFallback(src: string, volume: number): void {
+  try {
+    const audio = new Audio(src);
+    audio.volume = volume;
+    void audio.play().catch(() => undefined);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Play a sound effect respecting the Sound toggle and Volume slider. Resolves to how it played. */
+export async function playEffect(src: string, s: SettingsState): Promise<"webaudio" | "element" | "muted"> {
+  if (!s.soundOn || s.volume <= 0) return "muted";
+  const volume = Math.min(1, Math.max(0, s.volume));
+  try {
+    const ctx = ensureContext();
+    if (ctx.state !== "running") {
+      try {
+        await ctx.resume();
+      } catch {
+        /* ignore */
+      }
+    }
+    const buffer = await loadSfxBuffer(src);
+    if (buffer && ctx.state === "running") {
+      const node = ctx.createBufferSource();
+      node.buffer = buffer;
+      const g = ctx.createGain();
+      g.gain.value = volume;
+      node.connect(g);
+      g.connect(ctx.destination);
+      node.start(0);
+      void sfxUnlocked;
+      return "webaudio";
+    }
+  } catch {
+    /* fall through */
+  }
+  playElementFallback(src, volume);
+  return "element";
+}

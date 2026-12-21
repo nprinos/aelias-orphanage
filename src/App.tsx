@@ -6,7 +6,7 @@ import LetterScreen from "./LetterScreen";
 import NightTransition from "./NightTransition";
 import RoomView from "./RoomView";
 import TitleScreen from "./TitleScreen";
-import { configureAudio, isAudioPlaying, tryStartAudio, unlockAudioFromGesture } from "./audio";
+import { configureAudio, isAudioPlaying, tryStartAudio, unlockAudioFromGesture, unlockSfx } from "./audio";
 import {
   acceptWaitingKid,
   advancePlay,
@@ -37,6 +37,15 @@ import {
 } from "./types";
 
 const CROSSFADE_MS = 500;
+
+/** Sound effects decoded ahead of time so timer-driven sounds (doorbell) play on iPad Safari. */
+const SFX_SOURCES = [
+  "./assets/v4/audio/bell_ding.mp3",
+  "./assets/v4/audio/owl_hoot.mp3",
+  "./assets/v4/audio/rooster_crow.mp3",
+  "./audio/kid_cry_soft.mp3",
+  "./audio/wind_chimes.mp3",
+];
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -101,6 +110,7 @@ export default function App() {
   useEffect(() => {
     const unlock = () => {
       unlockAudioFromGesture();
+      unlockSfx(SFX_SOURCES);
       void tryStartAudio().then(() => {
         if (!isAudioPlaying()) return;
         window.removeEventListener("pointerdown", unlock, true);
