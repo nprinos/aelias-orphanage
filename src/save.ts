@@ -55,6 +55,10 @@ function readPlay(value: unknown, stars: number, level: number): PlayState {
             ...kid,
             personality: kid.personality ?? LUCY_PROFILE.personality,
             sprite: kid.sprite ?? LUCY_SPRITE,
+            gender: kid.gender ?? LUCY_PROFILE.gender,
+            character: kid.character ?? LUCY_PROFILE.character,
+            likes: kid.likes ?? LUCY_PROFILE.likes,
+            allergies: kid.allergies ?? LUCY_PROFILE.allergies,
           }))
       : [],
     waitingKid:
@@ -63,6 +67,10 @@ function readPlay(value: unknown, stars: number, level: number): PlayState {
             ...parsed.waitingKid,
             personality: parsed.waitingKid.personality ?? LUCY_PROFILE.personality,
             sprite: parsed.waitingKid.sprite ?? LUCY_SPRITE,
+            gender: parsed.waitingKid.gender ?? LUCY_PROFILE.gender,
+            character: parsed.waitingKid.character ?? LUCY_PROFILE.character,
+            likes: parsed.waitingKid.likes ?? LUCY_PROFILE.likes,
+            allergies: parsed.waitingKid.allergies ?? LUCY_PROFILE.allergies,
           }
         : null,
     letterDone: parsed.letterDone !== false,

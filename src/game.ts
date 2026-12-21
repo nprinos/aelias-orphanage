@@ -11,6 +11,11 @@ export type KidProfile = {
   loves: string;
   notes: string;
   personality: Personality;
+  /** Kid-Form fields (Option 1 spiral notebook form). */
+  gender: "Boy" | "Girl";
+  character: string;
+  likes: string;
+  allergies: string;
   /** Full-body sprite shown in the rooms and used for the dialogue close-up portrait. */
   sprite: string;
 };
@@ -56,6 +61,10 @@ export const LUCY_PROFILE: KidProfile = {
   loves: "Yellow shoes & stories",
   notes: "Curious and kind",
   personality: "happy",
+  gender: "Girl",
+  character: "Happy",
+  likes: "Dolls",
+  allergies: "None",
   sprite: LUCY_SPRITE,
 };
 

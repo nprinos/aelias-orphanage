@@ -477,6 +477,9 @@ export default function RoomView({
             openSpeech(null);
             onRejectKid();
           }}
+          onClose={() => {
+            setFormOpen(false);
+          }}
         />
       ) : null}
 
