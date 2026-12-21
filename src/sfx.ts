@@ -10,11 +10,19 @@ declare global {
 }
 
 /** All sound effects go through the gesture-unlocked Web Audio context (iPad Safari safe). */
-export function playSfx(src: string, settings: SettingsState): void {
-  void playEffect(src, settings).then((via) => {
+export function playSfx(src: string, settings: SettingsState, gainScale = 1): void {
+  void playEffect(src, settings, gainScale).then((via) => {
     if (typeof window === "undefined") return;
     const log = (window.__aeliaSfxLog ??= []);
-    log.push({ src, via, volume: settings.soundOn ? settings.volume : 0, at: Date.now() });
+    log.push({ src, via, volume: settings.soundOn ? settings.volume * gainScale : 0, at: Date.now() });
     if (log.length > 50) log.shift();
   });
+}
+
+/** Subtle kid laugh gain so it never overpowers the music or the wind chimes. */
+export const KID_LAUGH_GAIN = 0.4;
+
+/** Really subtle gender-matched kid giggle (girl / boy), through the shared Web Audio SFX path. */
+export function playKidLaugh(gender: "Boy" | "Girl" | undefined, settings: SettingsState): void {
+  playSfx(gender === "Boy" ? "./audio/kid_laugh_boy.mp3" : "./audio/kid_laugh_girl.mp3", settings, KID_LAUGH_GAIN);
 }

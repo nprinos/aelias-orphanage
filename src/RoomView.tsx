@@ -18,7 +18,7 @@ import {
   type NeedType,
 } from "./game";
 import { kidIdleLine, kidLine } from "./kidDialogue";
-import { playSfx } from "./sfx";
+import { playKidLaugh, playSfx } from "./sfx";
 import { characterSrc, roomSrc, type RoomId, type SettingsState } from "./types";
 
 type Pose = {
@@ -421,6 +421,8 @@ export default function RoomView({
     // 3s wind chimes + 3s celebratory sparkles. The kid stays here with Aelia for 3s, then slowly
     // fades out (1.6s, same as Reject) and returns to the Living Room; Aelia stays in this room.
     playSfx("./audio/wind_chimes.mp3", settings);
+    // Subtle gender-matched giggle that blends in with the wind chimes and sparkles.
+    playKidLaugh(kid.gender, settings);
     setSparkleToken((token) => token + 1);
     onFulfillNeed(kid.id);
     openSpeech(null);
@@ -611,6 +613,8 @@ export default function RoomView({
           onAccept={() => {
             setFormOpen(false);
             openSpeech(null);
+            // Subtle gender-matched giggle as the kid is welcomed in.
+            playKidLaugh(waitingKid.gender, settings);
             onAcceptKid();
           }}
           onReject={() => {

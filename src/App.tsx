@@ -40,6 +40,8 @@ import {
 } from "./types";
 
 const CROSSFADE_MS = 500;
+/** Slow, gentle fade into Game Over when the stars run out. */
+const GAMEOVER_FADE_MS = 1700;
 
 /** Sound effects decoded ahead of time so timer-driven sounds (doorbell) play on iPad Safari. */
 const SFX_SOURCES = [
@@ -49,6 +51,8 @@ const SFX_SOURCES = [
   "./audio/kid_cry_soft.mp3",
   "./audio/wind_chimes.mp3",
   "./audio/star_loss_sigh.mp3",
+  "./audio/kid_laugh_girl.mp3",
+  "./audio/kid_laugh_boy.mp3",
 ];
 
 function wait(ms: number): Promise<void> {
@@ -81,6 +85,7 @@ export default function App() {
   const [charactersReady, setCharactersReady] = useState(false);
   const [titleMounted, setTitleMounted] = useState(true);
   const [leaving, setLeaving] = useState<Screen | null>(null);
+  const [slowFade, setSlowFade] = useState(false);
   const [roomModal, setRoomModal] = useState(false);
   const [nightPhase, setNightPhase] = useState<"owl" | "rooster" | "none">("none");
   const [pendingLevelGlow, setPendingLevelGlow] = useState(false);
@@ -192,6 +197,8 @@ export default function App() {
     if (fadingRef.current || next === from) return;
     fadingRef.current = true;
     screenRef.current = next;
+    const slow = next === "gameover";
+    setSlowFade(slow);
     void (async () => {
       if (next === "characters" || next === "room" || next === "letter") await waitForCharacters();
       const resumeScreen = next === "title" ? (from === "characters" ? "characters" : from === "letter" ? "letter" : "room") : next;
@@ -200,9 +207,10 @@ export default function App() {
       setScreen(next);
       screenRef.current = next;
       setLeaving(from);
-      await wait(CROSSFADE_MS);
+      await wait(slow ? GAMEOVER_FADE_MS : CROSSFADE_MS);
       if (from === "title") setTitleMounted(false);
       setLeaving(null);
+      setSlowFade(false);
       fadingRef.current = false;
     })();
   };
@@ -560,7 +568,9 @@ export default function App() {
   };
 
   const layer = (name: Screen, visible: boolean, interactive: boolean) =>
-    `screen-layer ${name}-layer ${visible ? "is-visible" : ""} ${leaving === name ? "is-leaving" : ""} ${interactive ? "is-active" : ""}`;
+    `screen-layer ${name}-layer ${visible ? "is-visible" : ""} ${leaving === name ? "is-leaving" : ""} ${interactive ? "is-active" : ""}${
+      slowFade && name === "gameover" ? " slow-fade-in" : ""
+    }${slowFade && leaving === name ? " slow-fade-out" : ""}`;
 
   const roomVisible = screen === "room" || leaving === "room";
   const roomInteractive = screen === "room" && leaving === null;

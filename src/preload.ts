@@ -24,7 +24,7 @@ export function preloadGameArt(): Promise<void> {
       "./assets/v4/images/clock_3_face.png",
       "./assets/v4/images/letter_3.jpg",
       "./assets/v4/images/form_3.jpg",
-      "./assets/v4/images/gameover_4.jpg",
+      "./assets/v4/images/gameover_ext_2.webp",
       "./assets/v4/images/day10_congrats.jpg",
       "./assets/v4/images/lucy_opt3_transparent.png",
       "./assets/v4/images/lucy_sleep_3.jpg",

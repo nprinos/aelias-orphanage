@@ -194,9 +194,13 @@ function playElementFallback(src: string, volume: number): void {
 }
 
 /** Play a sound effect respecting the Sound toggle and Volume slider. Resolves to how it played. */
-export async function playEffect(src: string, s: SettingsState): Promise<"webaudio" | "element" | "muted"> {
+export async function playEffect(
+  src: string,
+  s: SettingsState,
+  gainScale = 1,
+): Promise<"webaudio" | "element" | "muted"> {
   if (!s.soundOn || s.volume <= 0) return "muted";
-  const volume = Math.min(1, Math.max(0, s.volume));
+  const volume = Math.min(1, Math.max(0, s.volume)) * Math.min(1, Math.max(0, gainScale));
   try {
     const ctx = ensureContext();
     if (ctx.state !== "running") {
