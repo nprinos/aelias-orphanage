@@ -1064,21 +1064,24 @@ img {
   width: auto;
   display: block;
   transform-origin: 50% 100%;
-  animation: lucy-breathe 2.8s ease-in-out infinite;
+  animation: lucy-breathe 4.5s ease-in-out infinite;
 }
 
+/* Ultra-subtle idle breathing: no vertical lift, ~0.6% height change */
 @keyframes lucy-breathe {
   0%, 100% { transform: scaleY(1) translateY(0); }
-  50% { transform: scaleY(1.03) translateY(-4px); }
+  50% { transform: scaleY(1.006) translateY(0); }
 }
 
+/* Steady thought bubble (never animated), ~15% larger than the original 78x62 */
 .need-bubble {
   position: absolute;
   left: 50%;
   bottom: calc(100% + 10px);
   transform: translateX(-50%);
-  width: 78px;
-  height: 62px;
+  width: 90px;
+  height: 71px;
+  animation: none;
   display: grid;
   place-items: center;
   border-radius: 46% 54% 48% 52% / 58% 52% 48% 42%;
@@ -1088,8 +1091,8 @@ img {
 }
 
 .need-bubble svg {
-  width: 46px;
-  height: 46px;
+  width: 53px;
+  height: 53px;
 }
 
 .need-dot {
@@ -1100,17 +1103,17 @@ img {
 }
 
 .need-dot.dot-a {
-  width: 12px;
-  height: 12px;
-  left: 18px;
-  bottom: -10px;
+  width: 14px;
+  height: 14px;
+  left: 21px;
+  bottom: -11px;
 }
 
 .need-dot.dot-b {
-  width: 7px;
-  height: 7px;
-  left: 12px;
-  bottom: -18px;
+  width: 8px;
+  height: 8px;
+  left: 14px;
+  bottom: -20px;
 }
 
 .speech-bubble {
