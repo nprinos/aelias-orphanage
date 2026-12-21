@@ -31,6 +31,11 @@ export type KidState = KidProfile & {
   room: RoomId;
   /** Accepted at check-in and still fading out there before appearing in the Living Room. */
   settling?: boolean;
+  /**
+   * After Help: "stay" = kid stays with Aelia in the fulfillment room for 3s,
+   * "fade" = kid slowly fades out there (1.6s, same as Reject) before returning to the Living Room.
+   */
+  helpPhase?: "stay" | "fade";
 };
 
 export type PlayState = {
@@ -210,13 +215,29 @@ export function moveKid(play: PlayState, kidId: string, room: RoomId): PlayState
   return { ...play, kids: play.kids.map((kid) => (kid.id === kidId ? { ...kid, room } : kid)) };
 }
 
+/** Start the slow post-Help fade-out in the fulfillment room. */
+export function beginHelpFade(play: PlayState): PlayState {
+  if (!play.kids.some((kid) => kid.helpPhase === "stay")) return play;
+  return { ...play, kids: play.kids.map((kid) => (kid.helpPhase === "stay" ? { ...kid, helpPhase: "fade" as const } : kid)) };
+}
+
+/** Post-Help fade finished (or reload mid-sequence): kid is back at their fixed Living Room spot. */
+export function finishHelpReturn(play: PlayState): PlayState {
+  if (!play.kids.some((kid) => kid.helpPhase)) return play;
+  return {
+    ...play,
+    kids: play.kids.map((kid) => (kid.helpPhase ? { ...kid, helpPhase: undefined, room: "living" as RoomId } : kid)),
+  };
+}
+
 export function fulfillNeed(play: PlayState, kidId: string): PlayState {
   const kids = play.kids.map((kid) => {
     if (kid.id !== kidId || !kid.need) return kid;
     // Every need fulfilled via Help sends the kid back to their fixed Living Room spot.
     // Sleep keeps asleep=true so the 11 PM bedtime check still counts it as done.
-    if (kid.need === "sleep") return { ...kid, need: null, asleep: true, sleepFailed: false, room: "living" as RoomId };
-    return scheduleNeed({ ...kid, daytimeFailed: false, room: "living" as RoomId }, play.minutes);
+    // The kid stays in the fulfillment room with Aelia for 3s, then fades out and returns to the Living Room.
+    if (kid.need === "sleep") return { ...kid, need: null, asleep: true, sleepFailed: false, helpPhase: "stay" as const };
+    return { ...scheduleNeed({ ...kid, daytimeFailed: false }, play.minutes), helpPhase: "stay" as const };
   });
   const fulfilled = play.kids.some((kid) => kid.id === kidId && kid.need);
   return {
@@ -311,6 +332,7 @@ export function beginNextDay(play: PlayState): PlayState {
       ...scheduleNeed({ ...kid, daytimeFailed: false, sleepFailed: false }, DAY_START),
       room: "living" as RoomId,
       settling: false,
+      helpPhase: undefined,
     })),
     waitingKid: null,
     arrivalResolvedToday: false,

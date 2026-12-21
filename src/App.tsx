@@ -10,8 +10,10 @@ import { configureAudio, isAudioPlaying, tryStartAudio, unlockAudioFromGesture }
 import {
   acceptWaitingKid,
   advancePlay,
+  beginHelpFade,
   beginNextDay,
   defaultPlay,
+  finishHelpReturn,
   fulfillNeed,
   moveKid,
   rejectWaitingKid,
@@ -588,12 +590,18 @@ export default function App() {
             const current = gameRef.current;
             commitPlay(moveKid(current.play, kidId, room), { room, x: 0.42, y: 0.86, facing: 1 });
           }}
-          onReturnToLiving={() => {
-            const current = gameRef.current;
-            const kids = current.play.kids.map((kid) => (kid.room === "living" ? kid : { ...kid, room: "living" as const }));
-            commitPlay({ ...current.play, kids }, { room: "living", x: 0.42, y: 0.86, facing: 1 });
+          onFulfillNeed={(kidId) => {
+            commitPlay(fulfillNeed(gameRef.current.play, kidId));
+            // 3s with Aelia in the fulfillment room, then the 1.6s slow fade (same as Reject), then Living Room.
+            window.setTimeout(() => {
+              const latest = gameRef.current.play;
+              if (latest.kids.some((kid) => kid.helpPhase === "stay")) commitPlay(beginHelpFade(latest));
+            }, 3000);
+            window.setTimeout(() => {
+              const latest = gameRef.current.play;
+              if (latest.kids.some((kid) => kid.helpPhase)) commitPlay(finishHelpReturn(latest));
+            }, 4600);
           }}
-          onFulfillNeed={(kidId) => commitPlay(fulfillNeed(gameRef.current.play, kidId))}
         />
       </div>
       <div className={layer("characters", charactersVisible, charactersInteractive)} aria-hidden={!charactersInteractive}>

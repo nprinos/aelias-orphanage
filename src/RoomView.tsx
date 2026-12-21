@@ -49,7 +49,6 @@ type RoomViewProps = {
   onRejectKid: () => void;
   onFulfillNeed: (kidId: string) => void;
   onTravelToNeed: (kidId: string, room: RoomId) => void;
-  onReturnToLiving: () => void;
 };
 
 const FLOOR_TOP = 0.7;
@@ -121,7 +120,6 @@ export default function RoomView({
   onRejectKid,
   onFulfillNeed,
   onTravelToNeed,
-  onReturnToLiving,
 }: RoomViewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const poseRef = useRef(pose);
@@ -142,7 +140,6 @@ export default function RoomView({
   const fadeKey = useRef(0);
   const [fadeToken, setFadeToken] = useState(0);
   const [sparkleToken, setSparkleToken] = useState(0);
-  const helpTimer = useRef<number | null>(null);
   // Rejected or midnight-expired waiting kid: kept on screen briefly for the slow fade-out.
   const [leavingKid, setLeavingKid] = useState<KidProfile | null>(null);
   const prevWaitingRef = useRef<KidProfile | null>(waitingKid);
@@ -160,9 +157,6 @@ export default function RoomView({
     return () => window.clearTimeout(timer);
   }, [waitingKid]);
 
-  useEffect(() => () => {
-    if (helpTimer.current !== null) window.clearTimeout(helpTimer.current);
-  }, []);
 
   // Leaving the room (Settings → Back to Title → New Game) must close Settings and the map
   // so they are not still open when the player returns to the Living Room.
@@ -331,14 +325,14 @@ export default function RoomView({
   // Kids never follow Aelia: each kid is only drawn in the room it is currently fixed in.
   const visibleKids = [
     ...(waitingKid && room === "checkin"
-      ? [{ ...waitingKid, waiting: true as const, need: ARRIVAL_NEED, asleep: false, bed: -1, room: "checkin" as RoomId, settling: false, leaving: false }]
+      ? [{ ...waitingKid, waiting: true as const, need: ARRIVAL_NEED, asleep: false, bed: -1, room: "checkin" as RoomId, settling: false, leaving: false, arriving: true, helpPhase: undefined }]
       : []),
     ...(leavingKid && !waitingKid && room === "checkin"
-      ? [{ ...leavingKid, waiting: true as const, need: null, asleep: false, bed: -1, room: "checkin" as RoomId, settling: false, leaving: true }]
+      ? [{ ...leavingKid, waiting: true as const, need: null, asleep: false, bed: -1, room: "checkin" as RoomId, settling: false, leaving: true, arriving: false, helpPhase: undefined }]
       : []),
     ...kids
       .filter((kid) => (kid.room ?? "living") === room)
-      .map((kid) => ({ ...kid, waiting: false as const, leaving: false })),
+      .map((kid) => ({ ...kid, waiting: false as const, leaving: false, arriving: false })),
   ];
 
   const kidSpotX = (kid: { id: string; waiting: boolean; room?: RoomId }, index: number): number => {
@@ -378,19 +372,16 @@ export default function RoomView({
   };
 
   const helpKid = () => {
-    if (!speech?.canHelp || helpTimer.current !== null) return;
+    if (!speech?.canHelp) return;
     const kid = kids.find((item) => item.id === speech.kidId);
-    if (!kid?.need) return;
+    if (!kid?.need || kid.helpPhase) return;
+    // 3s wind chimes + 3s celebratory sparkles. The kid stays here with Aelia for 3s, then slowly
+    // fades out (1.6s, same as Reject) and returns to the Living Room; Aelia stays in this room.
     playSfx("./audio/wind_chimes.mp3", settings);
     setSparkleToken((token) => token + 1);
     onFulfillNeed(kid.id);
     openSpeech(null);
-    // Let the subtle sparkles shimmer briefly, then kid and Aelia both respawn in the Living Room.
-    helpTimer.current = window.setTimeout(() => {
-      helpTimer.current = null;
-      setSparkleToken(0);
-      if (room !== "living") onReturnToLiving();
-    }, 1100);
+    window.setTimeout(() => setSparkleToken(0), 3000);
   };
 
   const sleeping = room === "bedroom" && kids.some((kid) => kid.asleep && kid.room === "bedroom");
@@ -423,7 +414,13 @@ export default function RoomView({
 
       {visibleKids.map((kid, index) => {
         const left = kidSpotX(kid, index);
-        const fadeClass = kid.leaving ? " is-leaving-slow" : kid.settling ? " is-settling" : "";
+        const fadeClass = kid.leaving || kid.helpPhase === "fade"
+          ? " is-leaving-slow"
+          : kid.settling
+            ? " is-settling"
+            : kid.arriving
+              ? " is-arriving-in"
+              : "";
         return (
           <div
             key={kid.id}
@@ -433,7 +430,7 @@ export default function RoomView({
             style={{ left: `${left * 100}%`, top: "86%" }}
             onPointerDown={(event) => event.stopPropagation()}
           >
-            {kid.need && !kid.leaving ? (
+            {kid.need && !kid.leaving && !kid.helpPhase ? (
               (() => {
                 // Only the home bubble of an arriving kid who is waiting for acceptance opens the Accept/Reject form.
                 const opensForm = kid.waiting && kid.need === "home" && !!waitingKid;
@@ -623,16 +620,22 @@ export default function RoomView({
 }
 
 const SPARKLES = [
-  { x: 30, y: 34, size: 26, delay: 0, tone: "gold" },
-  { x: 41, y: 22, size: 18, delay: 0.18, tone: "pink" },
-  { x: 58, y: 26, size: 22, delay: 0.08, tone: "gold" },
-  { x: 69, y: 38, size: 17, delay: 0.3, tone: "lilac" },
-  { x: 36, y: 52, size: 15, delay: 0.36, tone: "lilac" },
-  { x: 64, y: 55, size: 20, delay: 0.22, tone: "pink" },
-  { x: 50, y: 44, size: 14, delay: 0.45, tone: "gold" },
+  { x: 50, y: 40, size: 64, delay: 0, tone: "gold" },
+  { x: 30, y: 26, size: 52, delay: 0.12, tone: "gold" },
+  { x: 70, y: 24, size: 56, delay: 0.06, tone: "gold" },
+  { x: 18, y: 46, size: 44, delay: 0.24, tone: "pink" },
+  { x: 82, y: 44, size: 46, delay: 0.18, tone: "pink" },
+  { x: 38, y: 58, size: 42, delay: 0.3, tone: "gold" },
+  { x: 62, y: 60, size: 44, delay: 0.27, tone: "lilac" },
+  { x: 24, y: 14, size: 36, delay: 0.36, tone: "lilac" },
+  { x: 76, y: 12, size: 38, delay: 0.33, tone: "pink" },
+  { x: 12, y: 68, size: 34, delay: 0.42, tone: "gold" },
+  { x: 88, y: 66, size: 36, delay: 0.4, tone: "gold" },
+  { x: 44, y: 16, size: 34, delay: 0.45, tone: "pink" },
+  { x: 57, y: 72, size: 32, delay: 0.48, tone: "gold" },
 ];
 
-/** Subtle hand-drawn pastel/gold sparkles shown only after Help is clicked in the fulfillment room. */
+/** Bright celebratory hand-drawn golden/pastel sparkles shown only after Help is clicked in the fulfillment room (3s). */
 function HelpSparkles() {
   return (
     <div className="help-sparkles" aria-hidden="true" data-sparkles="help">

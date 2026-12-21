@@ -60,8 +60,10 @@ function readPlay(value: unknown, stars: number, level: number): PlayState {
             likes: kid.likes ?? LUCY_PROFILE.likes,
             allergies: kid.allergies ?? LUCY_PROFILE.allergies,
             // Older saves had no kid room: accepted kids live in the Living Room.
-            room: !kid.room || kid.room === "checkin" ? "living" : kid.room,
             settling: false,
+            // Reload during the post-Help stay/fade: the kid lands in the Living Room.
+            room: kid.helpPhase ? "living" : !kid.room || kid.room === "checkin" ? "living" : kid.room,
+            helpPhase: undefined,
           }))
       : [],
     waitingKid:

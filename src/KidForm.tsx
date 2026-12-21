@@ -8,6 +8,11 @@ type KidFormProps = {
   onClose: () => void;
 };
 
+function computeFitScale(): number {
+  if (typeof window === "undefined") return 1;
+  return Math.min(window.innerWidth / 1366, window.innerHeight / 1024);
+}
+
 const RINGS = [70, 134, 198, 262, 326, 390, 454, 518, 582, 646, 710, 774, 838];
 
 function cap(value: string): string {
@@ -20,11 +25,12 @@ function cap(value: string): string {
  * kid's Polaroid, and there is no star doodle beside the title.
  */
 export default function KidForm({ kid, onAccept, onReject, onClose }: KidFormProps) {
-  const [scale, setScale] = useState(1);
+  // Compute the fitted scale synchronously so the form opens at its final size on the very first frame.
+  const [scale, setScale] = useState(() => computeFitScale());
   const [ratio, setRatio] = useState(678 / 236);
 
   useEffect(() => {
-    const update = () => setScale(Math.min(window.innerWidth / 1366, window.innerHeight / 1024));
+    const update = () => setScale(computeFitScale());
     update();
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
