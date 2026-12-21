@@ -48,6 +48,7 @@ type RoomViewProps = {
   onAcceptKid: () => void;
   onRejectKid: () => void;
   onFulfillNeed: (kidId: string) => void;
+  onWrongRoomDismiss: (kidId: string) => void;
   onTravelToNeed: (kidId: string, room: RoomId) => void;
 };
 
@@ -119,6 +120,7 @@ export default function RoomView({
   onAcceptKid,
   onRejectKid,
   onFulfillNeed,
+  onWrongRoomDismiss,
   onTravelToNeed,
 }: RoomViewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -140,6 +142,20 @@ export default function RoomView({
   const fadeKey = useRef(0);
   const [fadeToken, setFadeToken] = useState(0);
   const [sparkleToken, setSparkleToken] = useState(0);
+  // Map-choice need travel: the kid being escorted via the Orphanage Map (pending pick or already escorted).
+  const [escortKidId, setEscortKidId] = useState<string | null>(null);
+  const [wrongRoomMsg, setWrongRoomMsg] = useState<string | null>(null);
+  useEffect(() => {
+    if (!escortKidId) return;
+    const escorted = kids.find((kid) => kid.id === escortKidId);
+    if (!escorted || !escorted.need) setEscortKidId(null);
+  }, [kids, escortKidId]);
+  useEffect(() => {
+    if (!interactive) {
+      setEscortKidId(null);
+      setWrongRoomMsg(null);
+    }
+  }, [interactive]);
   // Rejected or midnight-expired waiting kid: kept on screen briefly for the slow fade-out.
   const [leavingKid, setLeavingKid] = useState<KidProfile | null>(null);
   const prevWaitingRef = useRef<KidProfile | null>(waitingKid);
@@ -319,16 +335,30 @@ export default function RoomView({
 
   const chooseRoom = (next: RoomId) => {
     setMapOpen(false);
+    const escortId = escortKidId;
+    setEscortKidId(null);
+    setWrongRoomMsg(null);
+    if (escortId) {
+      const kid = kids.find((item) => item.id === escortId);
+      if (kid && kid.need && !kid.helpPhase) {
+        // Choosing the current room (e.g. Living Room while in the Living Room) just closes the map.
+        if (next === room) return;
+        // Right or wrong room: kid and Aelia crossfade there together. Back in the Living Room the escort ends.
+        onTravelToNeed(escortId, next);
+        if (next !== "living") setEscortKidId(escortId);
+        return;
+      }
+    }
     if (next !== room) onRoomChange(next);
   };
 
   // Kids never follow Aelia: each kid is only drawn in the room it is currently fixed in.
   const visibleKids = [
     ...(waitingKid && room === "checkin"
-      ? [{ ...waitingKid, waiting: true as const, need: ARRIVAL_NEED, asleep: false, bed: -1, room: "checkin" as RoomId, settling: false, leaving: false, arriving: true, helpPhase: undefined }]
+      ? [{ ...waitingKid, waiting: true as const, need: ARRIVAL_NEED, asleep: false, bed: -1, room: "checkin" as RoomId, settling: false, leaving: false, arriving: true, helpPhase: undefined, wrongFade: false }]
       : []),
     ...(leavingKid && !waitingKid && room === "checkin"
-      ? [{ ...leavingKid, waiting: true as const, need: null, asleep: false, bed: -1, room: "checkin" as RoomId, settling: false, leaving: true, arriving: false, helpPhase: undefined }]
+      ? [{ ...leavingKid, waiting: true as const, need: null, asleep: false, bed: -1, room: "checkin" as RoomId, settling: false, leaving: true, arriving: false, helpPhase: undefined, wrongFade: false }]
       : []),
     ...kids
       .filter((kid) => (kid.room ?? "living") === room)
@@ -364,11 +394,18 @@ export default function RoomView({
     openSpeech(null);
     if (room === helpRoom && (kid.room ?? "living") === helpRoom) {
       // Already in the fulfillment room: Option 4 with the Help button.
+      setWrongRoomMsg(null);
       openSpeech({ kidId: kid.id, text: kidLine(kid, kid.need), canHelp: true });
       return;
     }
-    // Elsewhere (e.g. Living Room): crossfade to the fulfillment room with kid + Aelia.
-    onTravelToNeed(kid.id, helpRoom);
+    if (room === "living") {
+      // In the Living Room: open the Orphanage Map so the player chooses where to take the kid.
+      setEscortKidId(kid.id);
+      setMapOpen(true);
+      return;
+    }
+    // Wrong room: Baby-Sitters Club style message, no Help button.
+    setWrongRoomMsg(kid.id);
   };
 
   const helpKid = () => {
@@ -414,7 +451,7 @@ export default function RoomView({
 
       {visibleKids.map((kid, index) => {
         const left = kidSpotX(kid, index);
-        const fadeClass = kid.leaving || kid.helpPhase === "fade"
+        const fadeClass = kid.leaving || kid.helpPhase === "fade" || kid.wrongFade
           ? " is-leaving-slow"
           : kid.settling
             ? " is-settling"
@@ -430,7 +467,7 @@ export default function RoomView({
             style={{ left: `${left * 100}%`, top: "86%" }}
             onPointerDown={(event) => event.stopPropagation()}
           >
-            {kid.need && !kid.leaving && !kid.helpPhase ? (
+            {kid.need && !kid.leaving && !kid.helpPhase && !kid.wrongFade ? (
               (() => {
                 // Only the home bubble of an arriving kid who is waiting for acceptance opens the Accept/Reject form.
                 const opensForm = kid.waiting && kid.need === "home" && !!waitingKid;
@@ -472,6 +509,31 @@ export default function RoomView({
           </div>
         );
       })}
+
+      {wrongRoomMsg && !speech && !formOpen && !mapOpen
+        ? (() => {
+            const kid = kids.find((item) => item.id === wrongRoomMsg);
+            if (!kid) return null;
+            return (
+              <KidDialogue
+                key={"wrong-" + kid.id}
+                name={kid.name}
+                sprite={kid.sprite ?? LUCY_SPRITE}
+                text={`That is not what ${kid.name} needs right now.`}
+                canHelp={false}
+                showOk
+                onHelp={() => undefined}
+                onClose={() => {
+                  // OK or close: kid slowly fades out here (1.6s, same as Reject) and returns to the
+                  // Living Room with the need still active. Aelia stays in this room.
+                  setWrongRoomMsg(null);
+                  setEscortKidId(null);
+                  onWrongRoomDismiss(kid.id);
+                }}
+              />
+            );
+          })()
+        : null}
 
       {speech && !formOpen
         ? (() => {
@@ -532,7 +594,12 @@ export default function RoomView({
         <OrphanageMap
           room={room}
           arrivalWaiting={!!waitingKid}
-          onClose={() => setMapOpen(false)}
+          onClose={() => {
+            setMapOpen(false);
+            // Closing the map without choosing cancels a pending pick; an already escorted kid stays escorted.
+            const escorted = escortKidId ? kids.find((item) => item.id === escortKidId) : undefined;
+            if (!escorted || (escorted.room ?? "living") === "living") setEscortKidId(null);
+          }}
           onChoose={chooseRoom}
         />
       ) : null}

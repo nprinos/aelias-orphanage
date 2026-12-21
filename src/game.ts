@@ -36,6 +36,8 @@ export type KidState = KidProfile & {
    * "fade" = kid slowly fades out there (1.6s, same as Reject) before returning to the Living Room.
    */
   helpPhase?: "stay" | "fade";
+  /** Wrong-room message dismissed: kid slowly fades out there (1.6s) and returns to the Living Room with the need still active. */
+  wrongFade?: boolean;
 };
 
 export type PlayState = {
@@ -230,6 +232,25 @@ export function finishHelpReturn(play: PlayState): PlayState {
   };
 }
 
+/** Start the slow fade of an escorted kid in a wrong room (need stays active). */
+export function beginWrongRoomFade(play: PlayState, kidId: string): PlayState {
+  return {
+    ...play,
+    kids: play.kids.map((kid) =>
+      kid.id === kidId && kid.need && !kid.helpPhase && (kid.room ?? "living") !== "living" ? { ...kid, wrongFade: true } : kid,
+    ),
+  };
+}
+
+/** Wrong-room fade finished (or reload mid-fade): kid is back in the Living Room, need unchanged. */
+export function finishWrongRoomFade(play: PlayState): PlayState {
+  if (!play.kids.some((kid) => kid.wrongFade)) return play;
+  return {
+    ...play,
+    kids: play.kids.map((kid) => (kid.wrongFade ? { ...kid, wrongFade: undefined, room: "living" as RoomId } : kid)),
+  };
+}
+
 export function fulfillNeed(play: PlayState, kidId: string): PlayState {
   const kids = play.kids.map((kid) => {
     if (kid.id !== kidId || !kid.need) return kid;
@@ -333,6 +354,7 @@ export function beginNextDay(play: PlayState): PlayState {
       room: "living" as RoomId,
       settling: false,
       helpPhase: undefined,
+      wrongFade: undefined,
     })),
     waitingKid: null,
     arrivalResolvedToday: false,

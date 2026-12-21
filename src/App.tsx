@@ -11,9 +11,11 @@ import {
   acceptWaitingKid,
   advancePlay,
   beginHelpFade,
+  beginWrongRoomFade,
   beginNextDay,
   defaultPlay,
   finishHelpReturn,
+  finishWrongRoomFade,
   fulfillNeed,
   moveKid,
   rejectWaitingKid,
@@ -599,6 +601,13 @@ export default function App() {
           onTravelToNeed={(kidId, room) => {
             const current = gameRef.current;
             commitPlay(moveKid(current.play, kidId, room), { room, x: 0.42, y: 0.86, facing: 1 });
+          }}
+          onWrongRoomDismiss={(kidId) => {
+            commitPlay(beginWrongRoomFade(gameRef.current.play, kidId));
+            window.setTimeout(() => {
+              const latest = gameRef.current.play;
+              if (latest.kids.some((kid) => kid.wrongFade)) commitPlay(finishWrongRoomFade(latest));
+            }, 1650);
           }}
           onFulfillNeed={(kidId) => {
             commitPlay(fulfillNeed(gameRef.current.play, kidId));

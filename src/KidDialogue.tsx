@@ -7,6 +7,8 @@ type KidDialogueProps = {
   canHelp: boolean;
   onHelp: () => void;
   onClose: () => void;
+  /** Show an OK button (same spot/style as Help) that simply closes the pop-up. */
+  showOk?: boolean;
 };
 
 /** Natural size of every kid sprite, used to crop the close-up portrait. */
@@ -17,7 +19,7 @@ type SpriteSize = { w: number; h: number };
  * The portrait crops the top of the tapped kid's own sprite (head and shoulders)
  * so it works for every kid, not just Lucy.
  */
-export default function KidDialogue({ name, sprite, text, canHelp, onHelp, onClose }: KidDialogueProps) {
+export default function KidDialogue({ name, sprite, text, canHelp, onHelp, onClose, showOk = false }: KidDialogueProps) {
   const [size, setSize] = useState<SpriteSize | null>(null);
 
   useEffect(() => {
@@ -75,6 +77,11 @@ export default function KidDialogue({ name, sprite, text, canHelp, onHelp, onClo
           {canHelp ? (
             <button type="button" className="kd-help" onClick={onHelp}>
               Help
+            </button>
+          ) : null}
+          {showOk && !canHelp ? (
+            <button type="button" className="kd-help kd-ok" onClick={onClose}>
+              OK
             </button>
           ) : null}
           <button type="button" className="kd-close" aria-label="Close" onClick={onClose}>
