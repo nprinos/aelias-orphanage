@@ -20,9 +20,18 @@ export function playSfx(src: string, settings: SettingsState, gainScale = 1): vo
 }
 
 /** Subtle kid laugh gain so it never overpowers the music or the wind chimes. */
-export const KID_LAUGH_GAIN = 0.4;
+export const KID_LAUGH_GAIN = 1;
 
 /** Really subtle gender-matched kid giggle (girl / boy), through the shared Web Audio SFX path. */
 export function playKidLaugh(gender: "Boy" | "Girl" | undefined, settings: SettingsState): void {
   playSfx(gender === "Boy" ? "./audio/kid_laugh_boy.mp3" : "./audio/kid_laugh_girl.mp3", settings, KID_LAUGH_GAIN);
+}
+
+/** Clearly audible SFX gain (files are normalized to about -1.5 dBFS peak, so 1.0 never clips). */
+export const KID_CRY_GAIN = 1;
+export const STAR_LOSS_GAIN = 1;
+
+/** Gender-matched gentle kid cry (girl / boy), through the shared Web Audio SFX path. */
+export function playKidCry(gender: "Boy" | "Girl" | undefined, settings: SettingsState): void {
+  playSfx(gender === "Boy" ? "./audio/kid_cry_boy.mp3" : "./audio/kid_cry_girl.mp3", settings, KID_CRY_GAIN);
 }

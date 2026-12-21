@@ -29,7 +29,7 @@ import {
 } from "./game";
 import { preloadGameArt } from "./preload";
 import { defaultSave, hasSave, readSave, readSettings, writeSave, writeSettings } from "./save";
-import { playSfx } from "./sfx";
+import { playKidCry, playSfx, STAR_LOSS_GAIN } from "./sfx";
 import {
   DEFAULT_CHARACTER_ID,
   DEFAULT_ROOM,
@@ -48,7 +48,8 @@ const SFX_SOURCES = [
   "./assets/v4/audio/bell_ding.mp3",
   "./assets/v4/audio/owl_hoot.mp3",
   "./assets/v4/audio/rooster_crow.mp3",
-  "./audio/kid_cry_soft.mp3",
+  "./audio/kid_cry_girl.mp3",
+  "./audio/kid_cry_boy.mp3",
   "./audio/wind_chimes.mp3",
   "./audio/star_loss_sigh.mp3",
   "./audio/kid_laugh_girl.mp3",
@@ -364,7 +365,7 @@ export default function App() {
           (nextPlay.excludedKidIds ?? []).length > (current.play.excludedKidIds ?? []).length
         ) {
           // Midnight with the waiting kid neither accepted nor rejected: same as Reject.
-          playSfx("./audio/kid_cry_soft.mp3", settingsRef.current);
+          playKidCry(current.play.waitingKid?.gender, settingsRef.current);
           setArrivalAlert(false);
         }
         if (!hadWaiting && nextPlay.waitingKid) {
@@ -373,7 +374,7 @@ export default function App() {
         }
         if (nextPlay.stars < beforeStars) {
           // Any star lost on the clock (9 PM missed need, 11 PM bedtime): gentle descending bell-sigh.
-          playSfx("./audio/star_loss_sigh.mp3", settingsRef.current);
+          playSfx("./audio/star_loss_sigh.mp3", settingsRef.current, STAR_LOSS_GAIN);
           setStarFlash(true);
           window.setTimeout(() => setStarFlash(false), 1200);
         }
@@ -399,6 +400,7 @@ export default function App() {
 
   const applyDebugPlay = (nextPlay: PlayState) => {
     const hadWaitingBeforeDebug = !!gameRef.current.play.waitingKid;
+    const waitingGenderBeforeDebug = gameRef.current.play.waitingKid?.gender;
     const excludedBeforeDebug = (gameRef.current.play.excludedKidIds ?? []).length;
     const saved = commitPlay(nextPlay, { screen: screenRef.current === "title" ? gameRef.current.screen : screenRef.current });
     if (
@@ -407,7 +409,7 @@ export default function App() {
       saved.play.minutes >= 24 * 60 &&
       (saved.play.excludedKidIds ?? []).length > excludedBeforeDebug
     ) {
-      playSfx("./audio/kid_cry_soft.mp3", settingsRef.current);
+      playKidCry(waitingGenderBeforeDebug, settingsRef.current);
       setArrivalAlert(false);
     }
     if (saved.play.stars <= 0) goTo("gameover", { ...saved, screen: "gameover" });
@@ -609,7 +611,7 @@ export default function App() {
           }}
           onRejectKid={() => {
             setArrivalAlert(false);
-            if (gameRef.current.play.waitingKid) playSfx("./audio/kid_cry_soft.mp3", settingsRef.current);
+            if (gameRef.current.play.waitingKid) playKidCry(gameRef.current.play.waitingKid.gender, settingsRef.current);
             commitPlay(rejectWaitingKid(gameRef.current.play));
           }}
           onTravelToNeed={(kidId, room) => {
@@ -621,7 +623,7 @@ export default function App() {
             const current = gameRef.current.play;
             if (current.stars <= 0) return;
             commitPlay(applyStarLoss(current, 1));
-            playSfx("./audio/star_loss_sigh.mp3", settingsRef.current);
+            playSfx("./audio/star_loss_sigh.mp3", settingsRef.current, STAR_LOSS_GAIN);
             setStarFlash(true);
             window.setTimeout(() => setStarFlash(false), 1200);
             // Game Over is triggered by the clock tick on the next frame, exactly as for 9 PM / 11 PM losses.

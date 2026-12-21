@@ -200,7 +200,7 @@ export async function playEffect(
   gainScale = 1,
 ): Promise<"webaudio" | "element" | "muted"> {
   if (!s.soundOn || s.volume <= 0) return "muted";
-  const volume = Math.min(1, Math.max(0, s.volume)) * Math.min(1, Math.max(0, gainScale));
+  const volume = Math.min(1, Math.max(0, s.volume)) * Math.max(0, gainScale);
   try {
     const ctx = ensureContext();
     if (ctx.state !== "running") {

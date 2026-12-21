@@ -1792,7 +1792,8 @@ img {
 .go-card {
   position: absolute;
   left: 50%;
-  bottom: 4.5%;
+  /* Raised from 4.5% so "Try Again" stays fully visible on shorter iPad Safari viewports (cover-cropped 4:3 stage). */
+  bottom: calc(13% + env(safe-area-inset-bottom, 0px));
   width: 640px;
   height: 250px;
   transform: translateX(-50%);
