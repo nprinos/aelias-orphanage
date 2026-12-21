@@ -22,8 +22,29 @@ let pianoFallback: HTMLAudioElement | null = null;
 let birdsFallback: HTMLAudioElement | null = null;
 let decodePromise: Promise<void> | null = null;
 let usingFallback = false;
+// Singleton registry of every music loop node / fallback element ever started (shared across module
+// instances), so any stray duplicate can be found and stopped.
+type MusicRegistry = {
+  sources: Set<AudioBufferSourceNode>;
+  elements: Set<HTMLAudioElement>;
+  pianoStarted: number;
+  birdsStarted: number;
+  fallbackPianoStarted: number;
+  fallbackBirdsStarted: number;
+};
+const registry: MusicRegistry = ((window as typeof window & { __aeliaMusicRegistry?: MusicRegistry }).__aeliaMusicRegistry ??= {
+  sources: new Set(),
+  elements: new Set(),
+  pianoStarted: 0,
+  birdsStarted: 0,
+  fallbackPianoStarted: 0,
+  fallbackBirdsStarted: 0,
+});
 let pianoMuted = false; // true while on (or fading into) Game Over
 let fallbackFadeTimer: number | null = null;
+// Bumped whenever the fallback elements are stopped. A fallback play() that was still pending
+// (iPad Safari can defer it until the next tap) and resolves later must not start playing.
+let fallbackEpoch = 0;
 
 function targetGain(): number {
   return settings.soundOn ? settings.volume : 0;
@@ -102,9 +123,19 @@ function makeLoop(ctx: AudioContext, buf: AudioBuffer, dest: AudioNode): AudioBu
 }
 
 function startSource(): void {
-  if (!context || !pianoBuffer || !birdsBuffer || !pianoGain || !birdsGain || pianoSource || birdsSource) return;
+  if (!context || !pianoBuffer || !birdsBuffer || !pianoGain || !birdsGain) return;
+  // Web Audio is running: the <audio> fallback must never play at the same time (that doubled the
+  // piano and sounded like an echo on iPad Safari).
+  if (usingFallback || registry.elements.size) stopFallbackElements();
+  if (pianoSource && birdsSource) return;
+  // Remove any half-started or stray loop before creating the single piano + birds pair.
+  stopAllSources();
   const piano = makeLoop(context, pianoBuffer, pianoGain);
   const birds = makeLoop(context, birdsBuffer, birdsGain);
+  registry.sources.add(piano);
+  registry.sources.add(birds);
+  registry.pianoStarted++;
+  registry.birdsStarted++;
   // Start both stems at the exact same audio-clock time so they stay sample-synced.
   const when = context.currentTime + 0.05;
   piano.start(when, 0);
@@ -121,12 +152,74 @@ function makeFallback(url: string): HTMLAudioElement {
   return el;
 }
 
+/** Stop and release every fallback <audio> element (including any stray duplicate). */
+function stopFallbackElements(): void {
+  for (const el of registry.elements) {
+    try {
+      el.pause();
+    } catch {
+      /* ignore */
+    }
+  }
+  registry.elements.clear();
+  fallbackEpoch++;
+  pianoFallback = null;
+  birdsFallback = null;
+  usingFallback = false;
+}
+
+/** Stop and disconnect every music loop node (including any stray duplicate). */
+function stopAllSources(): void {
+  for (const node of registry.sources) {
+    try {
+      node.stop();
+    } catch {
+      /* already stopped or never started */
+    }
+    try {
+      node.disconnect();
+    } catch {
+      /* ignore */
+    }
+  }
+  registry.sources.clear();
+  pianoSource = null;
+  birdsSource = null;
+}
+
 async function startFallback(): Promise<void> {
+  // Never let the <audio> fallback play on top of the Web Audio loops.
+  if (pianoSource || birdsSource) return;
+  if (usingFallback && pianoFallback && birdsFallback && !pianoFallback.paused && !birdsFallback.paused) return;
+  stopFallbackElements();
   usingFallback = true;
-  if (!pianoFallback) pianoFallback = makeFallback(PIANO_URL);
-  if (!birdsFallback) birdsFallback = makeFallback(BIRDS_URL);
+  pianoFallback = makeFallback(PIANO_URL);
+  birdsFallback = makeFallback(BIRDS_URL);
+  registry.elements.add(pianoFallback);
+  registry.elements.add(birdsFallback);
+  registry.fallbackPianoStarted++;
+  registry.fallbackBirdsStarted++;
   applyGain();
-  await Promise.all([pianoFallback.play(), birdsFallback.play()]);
+  const epoch = fallbackEpoch;
+  const pianoEl = pianoFallback;
+  const birdsEl = birdsFallback;
+  const guardLateStart = () => {
+    // The play request resolved after the fallback was stopped (e.g. Web Audio took over on the tap).
+    if (epoch !== fallbackEpoch || pianoSource || birdsSource) {
+      for (const el of [pianoEl, birdsEl]) {
+        try {
+          el.pause();
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  };
+  try {
+    await Promise.all([pianoEl.play(), birdsEl.play()]);
+  } finally {
+    guardLateStart();
+  }
 }
 
 function rampPiano(to: number, seconds: number): void {
@@ -197,6 +290,16 @@ function installDebug(): void {
     pianoTime: context && pianoSource ? +(context.currentTime).toFixed(3) : null,
     fallbackPianoVolume: pianoFallback ? +pianoFallback.volume.toFixed(4) : null,
     fallbackBirdsVolume: birdsFallback ? +birdsFallback.volume.toFixed(4) : null,
+    liveLoopNodes: registry.sources.size,
+    liveFallbackElements: registry.elements.size,
+    playingFallbackElements: [...registry.elements].filter((el) => !el.paused).length,
+    started: {
+      piano: registry.pianoStarted,
+      birds: registry.birdsStarted,
+      fallbackPiano: registry.fallbackPianoStarted,
+      fallbackBirds: registry.fallbackBirdsStarted,
+    },
+    contextState: context ? context.state : "none",
   });
 }
 
@@ -210,16 +313,20 @@ export function isAudioPlaying(): boolean {
   return !!pianoSource && !!birdsSource && context?.state === "running";
 }
 
-export async function tryStartAudio(): Promise<void> {
+async function startAudioOnce(): Promise<void> {
   installDebug();
   applyGain();
   try {
     const ctx = ensureContext();
     await decodeTrack();
-    if (ctx.state === "suspended") {
-      await ctx.resume();
+    if ((ctx.state as string) !== "running") {
+      try {
+        await ctx.resume();
+      } catch {
+        /* ignore */
+      }
     }
-    if (ctx.state === "running") {
+    if ((ctx.state as string) === "running") {
       startSource();
       applyGain();
       return;
@@ -228,12 +335,43 @@ export async function tryStartAudio(): Promise<void> {
     /* Fall through to the audio element when Web Audio cannot start. */
   }
 
+  // Web Audio loops already exist (just silent while the context is suspended): never add the fallback.
+  if (pianoSource || birdsSource) return;
+  // Web Audio is available but still locked until the first tap: wait for that tap instead of
+  // starting the <audio> fallback, which could otherwise begin playing alongside the Web Audio loops.
+  if (context && pianoBuffer && birdsBuffer && (context.state as string) !== "closed") return;
   if (!settings.soundOn) return;
   try {
     await startFallback();
   } catch {
     /* Autoplay can stay blocked until the first gesture. */
   }
+}
+
+// Serialize every start request (initial load, settings changes, touchstart + pointerdown + click on
+// one iPad tap, Try Again). Only one request runs at a time, and requests that arrive while one is
+// still awaiting decode/resume are merged into a single follow-up run, so overlapping calls can never
+// each start their own copy of the music.
+let startInFlight: Promise<void> | null = null;
+let startQueued = false;
+
+export function tryStartAudio(): Promise<void> {
+  if (startInFlight) {
+    startQueued = true;
+    return startInFlight;
+  }
+  startInFlight = (async () => {
+    try {
+      await startAudioOnce();
+      while (startQueued) {
+        startQueued = false;
+        await startAudioOnce();
+      }
+    } finally {
+      startInFlight = null;
+    }
+  })();
+  return startInFlight;
 }
 
 export function unlockAudioFromGesture(): void {
