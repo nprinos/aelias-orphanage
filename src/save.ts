@@ -1,4 +1,4 @@
-import { LUCY_PROFILE, defaultPlay, type KidState, type PlayState } from "./game";
+import { LUCY_PROFILE, LUCY_SPRITE, defaultPlay, type KidState, type PlayState } from "./game";
 import { isRoomId } from "./rooms";
 import {
   CHARACTER_COUNT,
@@ -49,9 +49,22 @@ function readPlay(value: unknown, stars: number, level: number): PlayState {
     stars,
     level,
     kids: Array.isArray(parsed.kids)
-      ? parsed.kids.filter((kid): kid is KidState => !!kid && kid.id === LUCY_PROFILE.id)
+      ? parsed.kids
+          .filter((kid): kid is KidState => !!kid && kid.id === LUCY_PROFILE.id)
+          .map((kid) => ({
+            ...kid,
+            personality: kid.personality ?? LUCY_PROFILE.personality,
+            sprite: kid.sprite ?? LUCY_SPRITE,
+          }))
       : [],
-    waitingKid: parsed.waitingKid?.id === LUCY_PROFILE.id ? parsed.waitingKid : null,
+    waitingKid:
+      parsed.waitingKid?.id === LUCY_PROFILE.id
+        ? {
+            ...parsed.waitingKid,
+            personality: parsed.waitingKid.personality ?? LUCY_PROFILE.personality,
+            sprite: parsed.waitingKid.sprite ?? LUCY_SPRITE,
+          }
+        : null,
     letterDone: parsed.letterDone !== false,
   };
 }

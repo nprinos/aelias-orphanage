@@ -1,7 +1,8 @@
-import { LUCY_DIALOGUE, type DialogueKey } from "./lucyDialogue";
 import type { RoomId } from "./types";
 
-export type NeedType = "hungry" | "play" | "bathroom" | "story" | "sleep";
+export type NeedType = "home" | "hungry" | "play" | "bathroom" | "story" | "sleep";
+
+export type Personality = "happy" | "shy" | "curious" | "playful" | "calm";
 
 export type KidProfile = {
   id: string;
@@ -9,7 +10,9 @@ export type KidProfile = {
   age: number;
   loves: string;
   notes: string;
-  voiced: boolean;
+  personality: Personality;
+  /** Full-body sprite shown in the rooms and used for the dialogue close-up portrait. */
+  sprite: string;
 };
 
 export type KidState = KidProfile & {
@@ -44,18 +47,22 @@ export const ELEVEN_PM = 23 * 60;
 export const KID_CAP = 8;
 export const GAME_MINUTES_PER_REAL_SECOND = 1;
 
+export const LUCY_SPRITE = "./assets/v4/images/lucy_opt3_transparent.png";
+
 export const LUCY_PROFILE: KidProfile = {
   id: "lucy",
   name: "Lucy",
   age: 7,
   loves: "Yellow shoes & stories",
   notes: "Curious and kind",
-  voiced: true,
+  personality: "happy",
+  sprite: LUCY_SPRITE,
 };
 
 export const KID_PROFILES: KidProfile[] = [LUCY_PROFILE];
 
-export const NEED_ROOM: Record<NeedType, RoomId> = {
+/** Room where each need can be helped. "home" has no room yet (its follow-up comes later). */
+export const NEED_ROOM: Partial<Record<NeedType, RoomId>> = {
   hungry: "kitchen",
   play: "playroom",
   bathroom: "bathroom",
@@ -64,6 +71,9 @@ export const NEED_ROOM: Record<NeedType, RoomId> = {
 };
 
 export const DAYTIME_NEEDS: NeedType[] = ["hungry", "play", "bathroom", "story"];
+
+/** Every newly accepted kid starts with this preset need. */
+export const ARRIVAL_NEED: NeedType = "home";
 
 export function defaultPlay(): PlayState {
   return {
@@ -102,15 +112,6 @@ export function formatClock(minutes: number): { label: string; badge: string; ho
   };
 }
 
-export function needLine(kid: KidProfile, need: NeedType | "arrival" | "thanks"): string {
-  const key: DialogueKey =
-    need === "arrival" ? "arrival" : need === "thanks" ? "happy_thank_you" : need === "sleep" ? "sleepy" : need;
-  const line = LUCY_DIALOGUE[key];
-  if (kid.voiced) return line;
-  if (need === "arrival") return `Hi! I'm ${kid.name}! Can I stay here?`;
-  return line.replace("Lucy", kid.name);
-}
-
 function randomNeedDelay(): number {
   return 90 + Math.random() * 90;
 }
@@ -130,8 +131,10 @@ export function acceptWaitingKid(play: PlayState): PlayState {
   const bed = play.kids.length;
   const kid: KidState = {
     ...play.waitingKid,
+    personality: play.waitingKid.personality ?? "happy",
+    sprite: play.waitingKid.sprite ?? LUCY_SPRITE,
     bed,
-    need: null,
+    need: ARRIVAL_NEED,
     nextNeedAt: play.minutes + randomNeedDelay(),
     asleep: false,
     daytimeFailed: false,
@@ -174,7 +177,7 @@ function evaluateNine(play: PlayState): PlayState {
   let lost = 0;
   const kids = play.kids.map((kid) => {
     if (kid.asleep) return kid;
-    const failed = kid.need !== null && kid.need !== "sleep";
+    const failed = kid.need !== null && kid.need !== "sleep" && kid.need !== "home";
     if (failed) lost += 1;
     return {
       ...kid,

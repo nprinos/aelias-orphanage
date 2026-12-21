@@ -1422,3 +1422,194 @@ img {
     left: 36%;
   }
 }
+
+/* Kid body is its own button; the thought bubble sits outside it so bubble taps never open dialogue. */
+.kid-actor .kid-body {
+  display: block;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.kid-actor .kid-body img {
+  height: 100%;
+  width: auto;
+  display: block;
+  transform-origin: 50% 100%;
+  animation: lucy-breathe 4.5s ease-in-out infinite;
+}
+
+.need-bubble-hit {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  width: 90px;
+  height: 91px;
+  z-index: 2;
+  cursor: default;
+}
+
+.need-bubble-hit .need-bubble {
+  left: 0;
+  bottom: 0;
+  transform: none;
+}
+
+/* Option 4: Baby-Sitters Club Graphix comic close-up portrait + speech panel (bottom-center). */
+.kid-dialogue-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+
+.kid-dialogue {
+  position: absolute;
+  left: 50%;
+  bottom: 4.9%;
+  width: 940px;
+  height: 284px;
+  transform: translateX(-50%) scale(var(--kd-scale, 1));
+  transform-origin: 50% 100%;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.kd-box {
+  position: absolute;
+  left: 200px;
+  top: 22px;
+  width: 740px;
+  height: 246px;
+}
+
+.kd-box .kd-shape {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  filter: drop-shadow(7px 9px 0 rgba(60, 36, 16, 0.28));
+}
+
+.kd-text {
+  position: absolute;
+  left: 110px;
+  top: 0;
+  width: 580px;
+  height: 100%;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Patrick Hand", cursive;
+  font-size: 43px;
+  line-height: 1.2;
+  color: #3f2a1a;
+  text-align: center;
+}
+
+.kd-text.is-long {
+  font-size: 38px;
+}
+
+.kd-portrait {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 262px;
+  height: 262px;
+  transform: rotate(-4deg);
+  z-index: 2;
+  filter: drop-shadow(6px 8px 0 rgba(60, 36, 16, 0.28));
+}
+
+.kd-frame {
+  position: absolute;
+  inset: 0;
+  border: 6px solid #4b3322;
+  border-radius: 14px 18px 12px 16px;
+  overflow: hidden;
+  background: #bfe0f5;
+}
+
+.kd-frame .kd-burst {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.kd-frame .kd-face {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
+  animation: none !important;
+}
+
+.kd-inner {
+  position: absolute;
+  inset: 5px;
+  border: 3px solid #fff8ea;
+  border-radius: 9px 13px 8px 11px;
+  pointer-events: none;
+}
+
+.kd-name {
+  position: absolute;
+  left: 236px;
+  top: -22px;
+  z-index: 3;
+  transform: rotate(-3deg);
+  background: linear-gradient(180deg, #fcd0e0, #f6a9c6);
+  border: 4px solid #4b3322;
+  border-radius: 40px 46px 38px 44px;
+  padding: 0 34px 4px;
+  font-family: "Bubblegum Sans", cursive;
+  font-size: 40px;
+  line-height: 1.15;
+  color: #6b2c48;
+  box-shadow: 3px 4px 0 rgba(60, 36, 16, 0.24);
+  white-space: nowrap;
+}
+
+.kd-close {
+  position: absolute;
+  right: 4px;
+  top: -8px;
+  z-index: 4;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border-radius: 50%;
+  border: 4px solid #4b3322;
+  background: linear-gradient(180deg, #fcd0e0, #f6a9c6);
+  box-shadow: 3px 4px 0 rgba(60, 36, 16, 0.24);
+  display: grid;
+  place-items: center;
+}
+
+.kd-close svg {
+  width: 24px;
+  height: 24px;
+}
+
+.kd-help {
+  position: absolute;
+  right: 34px;
+  bottom: 14px;
+  z-index: 4;
+  padding: 2px 26px 4px;
+  border-radius: 30px;
+  border: 3px solid #4b3322;
+  background: linear-gradient(180deg, #ffe7a3, #f6c95c);
+  font-family: "Bubblegum Sans", cursive;
+  font-size: 26px;
+  color: #5a3921;
+  box-shadow: 2px 3px 0 rgba(60, 36, 16, 0.24);
+}
+
+@media (max-width: 1100px) {
+  .kid-dialogue { --kd-scale: 0.78; }
+}

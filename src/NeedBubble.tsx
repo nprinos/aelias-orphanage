@@ -1,6 +1,7 @@
 import type { NeedType } from "./game";
 
 const LABELS: Record<NeedType, string> = {
+  home: "Home",
   hungry: "Hungry",
   play: "Play",
   bathroom: "Bathroom",
@@ -9,6 +10,21 @@ const LABELS: Record<NeedType, string> = {
 };
 
 function NeedIcon({ need }: { need: NeedType }) {
+  if (need === "home") {
+    return (
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="20" y="43" width="7" height="9" rx="1.5" fill="#b9773f" stroke="#6b3f1d" strokeWidth="2.5" />
+        <path d="M15 31 L32 16 L49 31 V51 Q49 52 48 52 H16 Q15 52 15 51 Z" fill="#f6c98a" stroke="#6b3f1d" strokeWidth="3" strokeLinejoin="round" />
+        <path d="M10 33 L32 12 L54 33" fill="#e8786a" stroke="#6b3f1d" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+        <rect x="37" y="17" width="5" height="8" fill="#e8786a" stroke="#6b3f1d" strokeWidth="2.2" />
+        <rect x="27" y="42" width="9" height="10" rx="2" fill="#c9854f" stroke="#6b3f1d" strokeWidth="2.5" />
+        <circle cx="33.5" cy="47" r="1" fill="#ffe9b0" />
+        <rect x="19" y="35" width="6.5" height="6.5" rx="1.2" fill="#bfe3f2" stroke="#6b3f1d" strokeWidth="2.2" />
+        <rect x="38.5" y="35" width="6.5" height="6.5" rx="1.2" fill="#bfe3f2" stroke="#6b3f1d" strokeWidth="2.2" />
+        <path d="M30 8.5 c-1.6-2.4-5-1.2-5 1.2 0 1.8 2.6 3.4 5 5 2.4-1.6 5-3.2 5-5 0-2.4-3.4-3.6-5-1.2z" fill="#ee8aa6" stroke="#8a3d5c" strokeWidth="1.6" />
+      </svg>
+    );
+  }
   if (need === "hungry") {
     return (
       <svg viewBox="0 0 64 64" aria-hidden="true">

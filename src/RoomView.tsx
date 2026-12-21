@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import AnalogClock from "./AnalogClock";
 import AvatarHud from "./AvatarHud";
+import KidDialogue from "./KidDialogue";
 import KidForm from "./KidForm";
 import NeedBubble from "./NeedBubble";
 import OrphanageMap from "./OrphanageMap";
-import { NEED_ROOM, needLine, type KidProfile, type KidState, type NeedType } from "./game";
-import { speakKidLine } from "./voice";
+import { LUCY_SPRITE, NEED_ROOM, type KidProfile, type KidState, type NeedType } from "./game";
+import { kidLine } from "./kidDialogue";
 import { characterSrc, roomSrc, type RoomId, type SettingsState } from "./types";
 
 type Pose = {
@@ -118,6 +119,9 @@ export default function RoomView({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [speech, setSpeech] = useState<{ kidId: string; text: string; canHelp: boolean } | null>(null);
+  const openSpeech = (next: { kidId: string; text: string; canHelp: boolean } | null) => {
+    setSpeech(next);
+  };
   const [shownRoom, setShownRoom] = useState(room);
   const [fadingRoom, setFadingRoom] = useState<RoomId | null>(null);
   const fadeKey = useRef(0);
@@ -129,6 +133,8 @@ export default function RoomView({
     if (interactive) return;
     setSettingsOpen(false);
     setMapOpen(false);
+    setFormOpen(false);
+    setSpeech(null);
   }, [interactive]);
 
   const wasInteractive = useRef(false);
@@ -292,28 +298,22 @@ export default function RoomView({
       .map((kid) => ({ ...kid, waiting: false as const })),
   ];
 
+  // Tapping a kid (never the thought bubble) opens the Option 4 dialogue with a need x personality line.
   const talkToKid = (kid: KidProfile & { waiting: boolean; need: NeedType | null; asleep: boolean }) => {
     if (kid.waiting) {
-      const line = needLine(kid, "arrival");
-      setSpeech({ kidId: kid.id, text: line, canHelp: false });
-      speakKidLine(line, settings.soundOn, kid.voiced);
+      // Arriving kids still show their check-in form so they can be accepted or rejected.
+      openSpeech(null);
       setFormOpen(true);
       return;
     }
     if (kid.asleep) {
-      setSpeech({ kidId: kid.id, text: "Zzz... sweet dreams.", canHelp: false });
+      openSpeech({ kidId: kid.id, text: kidLine(kid, null, "asleep"), canHelp: false });
       return;
     }
-    if (!kid.need) {
-      const line = needLine(kid, "thanks");
-      setSpeech({ kidId: kid.id, text: line, canHelp: false });
-      speakKidLine(line, settings.soundOn, kid.voiced);
-      return;
-    }
-    const line = needLine(kid, kid.need);
-    const canHelp = room === NEED_ROOM[kid.need];
-    setSpeech({ kidId: kid.id, text: line, canHelp });
-    speakKidLine(line, settings.soundOn, kid.voiced);
+    const line = kidLine(kid, kid.need);
+    const helpRoom = kid.need ? NEED_ROOM[kid.need] : undefined;
+    const canHelp = !!helpRoom && room === helpRoom;
+    openSpeech({ kidId: kid.id, text: line, canHelp });
   };
 
   const helpKid = () => {
@@ -321,9 +321,7 @@ export default function RoomView({
     const kid = kids.find((item) => item.id === speech.kidId);
     if (!kid?.need) return;
     onFulfillNeed(kid.id);
-    const thanks = needLine(kid, "thanks");
-    setSpeech({ kidId: kid.id, text: thanks, canHelp: false });
-    speakKidLine(thanks, settings.soundOn, kid.voiced);
+    openSpeech({ kidId: kid.id, text: kidLine(kid, null, "thanks"), canHelp: false });
   };
 
   const sleeping = room === "bedroom" && kids.some((kid) => kid.asleep);
@@ -357,34 +355,58 @@ export default function RoomView({
         if (kid.asleep) return null;
         const left = kid.waiting ? 0.62 : Math.min(0.86, renderPose.x + 0.16 + index * 0.08);
         return (
-          <button
+          <div
             key={kid.id}
-            type="button"
             className={`kid-actor ${room === "bedroom" ? "is-bedroom" : ""}`}
             style={{ left: `${left * 100}%`, top: "86%" }}
             onPointerDown={(event) => event.stopPropagation()}
-            onClick={() => talkToKid(kid)}
           >
-            {kid.need ? <NeedBubble need={kid.need} /> : null}
-            <img src="./assets/v4/images/lucy_opt3_transparent.png" alt="" draggable={false} />
-          </button>
+            {kid.need ? (
+              <div
+                className="need-bubble-hit"
+                data-kid={kid.id}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  // Bubble taps never open the kid dialogue.
+                  event.stopPropagation();
+                }}
+              >
+                <NeedBubble need={kid.need} />
+              </div>
+            ) : null}
+            <button
+              type="button"
+              className="kid-body"
+              aria-label={kid.waiting ? `${kid.name} is waiting at check-in` : `Talk to ${kid.name}`}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                talkToKid(kid);
+              }}
+            >
+              <img src={kid.sprite ?? LUCY_SPRITE} alt="" draggable={false} />
+            </button>
+          </div>
         );
       })}
 
-      {speech ? (
-        <div className="speech-bubble" onPointerDown={(event) => event.stopPropagation()}>
-          <p>{speech.text}</p>
-          {speech.canHelp ? (
-            <button type="button" className="story-btn play" onClick={helpKid}>
-              Help
-            </button>
-          ) : (
-            <button type="button" className="story-btn cont" onClick={() => setSpeech(null)}>
-              OK
-            </button>
-          )}
-        </div>
-      ) : null}
+      {speech && !formOpen
+        ? (() => {
+            const speaker = kids.find((item) => item.id === speech.kidId);
+            if (!speaker) return null;
+            return (
+              <KidDialogue
+                key={speech.kidId}
+                name={speaker.name}
+                sprite={speaker.sprite ?? LUCY_SPRITE}
+                text={speech.text}
+                canHelp={speech.canHelp}
+                onHelp={helpKid}
+                onClose={() => openSpeech(null)}
+              />
+            );
+          })()
+        : null}
 
       <AvatarHud characterId={characterId} level={level} stars={stars} illuminated={illuminated} starFlash={starFlash} />
       <AnalogClock minutes={minutes} />
@@ -435,12 +457,12 @@ export default function RoomView({
           kid={waitingKid}
           onAccept={() => {
             setFormOpen(false);
-            setSpeech(null);
+            openSpeech(null);
             onAcceptKid();
           }}
           onReject={() => {
             setFormOpen(false);
-            setSpeech(null);
+            openSpeech(null);
             onRejectKid();
           }}
         />
