@@ -60,6 +60,7 @@ export type PlayState = {
 
 export const DAY_START = 7 * 60;
 export const MIDNIGHT = 24 * 60;
+export const EIGHT_PM = 20 * 60;
 export const NINE_PM = 21 * 60;
 export const ELEVEN_PM = 23 * 60;
 export const KID_CAP = 8;
@@ -308,7 +309,8 @@ function maybeArrive(play: PlayState): PlayState {
 }
 
 function maybeNeeds(play: PlayState): PlayState {
-  if (play.minutes >= NINE_PM) return play;
+  // From 8:00 PM no new daytime needs are created; needs already active stay until the 9:00 PM check.
+  if (play.minutes >= EIGHT_PM) return play;
   let changed = false;
   const kids = play.kids.map((kid) => {
     if (kid.asleep || kid.need || play.minutes < kid.nextNeedAt) return kid;
