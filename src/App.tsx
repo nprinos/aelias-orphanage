@@ -6,7 +6,7 @@ import LetterScreen from "./LetterScreen";
 import NightTransition from "./NightTransition";
 import RoomView from "./RoomView";
 import TitleScreen from "./TitleScreen";
-import { configureAudio, isAudioPlaying, tryStartAudio, unlockAudioFromGesture, unlockSfx } from "./audio";
+import { configureAudio, fadeOutPianoForGameOver, isAudioPlaying, restorePiano, tryStartAudio, unlockAudioFromGesture, unlockSfx } from "./audio";
 import {
   acceptWaitingKid,
   advancePlay,
@@ -116,6 +116,12 @@ export default function App() {
     writeSettings(settings);
     void tryStartAudio();
   }, [settings]);
+
+  // Game Over: fade only the piano stem out over 5 s (birds keep playing); restore it on any other screen.
+  useEffect(() => {
+    if (screen === "gameover") fadeOutPianoForGameOver();
+    else restorePiano();
+  }, [screen]);
 
   useEffect(() => {
     const unlock = () => {
