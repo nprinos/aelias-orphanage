@@ -1613,3 +1613,9 @@ img {
 @media (max-width: 1100px) {
   .kid-dialogue { --kd-scale: 0.78; }
 }
+
+/* The home bubble above an arriving kid who is waiting for acceptance opens the Accept/Reject form. */
+.need-bubble-hit.opens-form {
+  cursor: pointer;
+  pointer-events: auto;
+}

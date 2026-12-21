@@ -5,7 +5,7 @@ import KidDialogue from "./KidDialogue";
 import KidForm from "./KidForm";
 import NeedBubble from "./NeedBubble";
 import OrphanageMap from "./OrphanageMap";
-import { LUCY_SPRITE, NEED_ROOM, type KidProfile, type KidState, type NeedType } from "./game";
+import { ARRIVAL_NEED, LUCY_SPRITE, NEED_ROOM, type KidProfile, type KidState, type NeedType } from "./game";
 import { kidLine } from "./kidDialogue";
 import { characterSrc, roomSrc, type RoomId, type SettingsState } from "./types";
 
@@ -292,7 +292,7 @@ export default function RoomView({
   };
 
   const visibleKids = [
-    ...(waitingKid && room === "checkin" ? [{ ...waitingKid, waiting: true as const, need: null, asleep: false, bed: -1 }] : []),
+    ...(waitingKid && room === "checkin" ? [{ ...waitingKid, waiting: true as const, need: ARRIVAL_NEED, asleep: false, bed: -1 }] : []),
     ...kids
       .filter((kid) => (kid.asleep ? room === "bedroom" : true))
       .map((kid) => ({ ...kid, waiting: false as const })),
@@ -300,10 +300,9 @@ export default function RoomView({
 
   // Tapping a kid (never the thought bubble) opens the Option 4 dialogue with a need x personality line.
   const talkToKid = (kid: KidProfile & { waiting: boolean; need: NeedType | null; asleep: boolean }) => {
+    // Arriving (waiting) kids talk too: their need is the preset home need.
     if (kid.waiting) {
-      // Arriving kids still show their check-in form so they can be accepted or rejected.
-      openSpeech(null);
-      setFormOpen(true);
+      openSpeech({ kidId: kid.id, text: kidLine(kid, ARRIVAL_NEED), canHelp: false });
       return;
     }
     if (kid.asleep) {
@@ -362,17 +361,28 @@ export default function RoomView({
             onPointerDown={(event) => event.stopPropagation()}
           >
             {kid.need ? (
-              <div
-                className="need-bubble-hit"
-                data-kid={kid.id}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => {
-                  // Bubble taps never open the kid dialogue.
-                  event.stopPropagation();
-                }}
-              >
-                <NeedBubble need={kid.need} />
-              </div>
+              (() => {
+                // Only the home bubble of an arriving kid who is waiting for acceptance opens the Accept/Reject form.
+                const opensForm = kid.waiting && kid.need === "home" && !!waitingKid;
+                return (
+                  <div
+                    className={"need-bubble-hit" + (opensForm ? " opens-form" : "")}
+                    data-kid={kid.id}
+                    role={opensForm ? "button" : undefined}
+                    aria-label={opensForm ? "Open " + kid.name + "'s arrival form" : undefined}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      // Bubble taps never open the kid dialogue.
+                      event.stopPropagation();
+                      if (!opensForm) return;
+                      openSpeech(null);
+                      setFormOpen(true);
+                    }}
+                  >
+                    <NeedBubble need={kid.need} />
+                  </div>
+                );
+              })()
             ) : null}
             <button
               type="button"
@@ -392,7 +402,9 @@ export default function RoomView({
 
       {speech && !formOpen
         ? (() => {
-            const speaker = kids.find((item) => item.id === speech.kidId);
+            const speaker =
+              kids.find((item) => item.id === speech.kidId) ??
+              (waitingKid && waitingKid.id === speech.kidId ? waitingKid : undefined);
             if (!speaker) return null;
             return (
               <KidDialogue

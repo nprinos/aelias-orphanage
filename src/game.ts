@@ -134,7 +134,7 @@ export function acceptWaitingKid(play: PlayState): PlayState {
     personality: play.waitingKid.personality ?? "happy",
     sprite: play.waitingKid.sprite ?? LUCY_SPRITE,
     bed,
-    need: ARRIVAL_NEED,
+    need: null,
     nextNeedAt: play.minutes + randomNeedDelay(),
     asleep: false,
     daytimeFailed: false,
