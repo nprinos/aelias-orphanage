@@ -1697,11 +1697,11 @@ img {
 .wrong-notice {
   position: absolute;
   left: 50%;
-  top: 50%;
-  width: 680px;
+  bottom: 5.5%;
+  width: 780px;
   height: 236px;
-  transform: translate(-50%, -50%) scale(var(--kd-scale, 1));
-  transform-origin: 50% 50%;
+  transform: translateX(-50%) scale(var(--kd-scale, 1));
+  transform-origin: 50% 100%;
   pointer-events: auto;
   cursor: pointer;
 }
@@ -1717,8 +1717,8 @@ img {
 
 .wrong-notice-text {
   position: absolute;
-  left: 60px;
-  right: 60px;
+  left: 40px;
+  right: 40px;
   top: 14px;
   bottom: 62px;
   margin: 0;
@@ -1730,6 +1730,7 @@ img {
   line-height: 1.2;
   color: #3f2a1a;
   text-align: center;
+  white-space: nowrap;
 }
 
 .wrong-notice .wrong-notice-ok {
