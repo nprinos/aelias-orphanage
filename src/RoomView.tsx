@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import AnalogClock from "./AnalogClock";
 import AvatarHud from "./AvatarHud";
 import KidDialogue from "./KidDialogue";
+import WrongRoomNotice from "./WrongRoomNotice";
 import KidForm from "./KidForm";
 import NeedBubble from "./NeedBubble";
 import OrphanageMap from "./OrphanageMap";
@@ -49,6 +50,7 @@ type RoomViewProps = {
   onRejectKid: () => void;
   onFulfillNeed: (kidId: string) => void;
   onWrongRoomDismiss: (kidId: string) => void;
+  onWrongRoomPenalty: () => void;
   onTravelToNeed: (kidId: string, room: RoomId) => void;
 };
 
@@ -121,6 +123,7 @@ export default function RoomView({
   onRejectKid,
   onFulfillNeed,
   onWrongRoomDismiss,
+  onWrongRoomPenalty,
   onTravelToNeed,
 }: RoomViewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -404,8 +407,11 @@ export default function RoomView({
       setMapOpen(true);
       return;
     }
-    // Wrong room: Baby-Sitters Club style message, no Help button.
+    // Wrong room: Baby-Sitters Club style notice, no Help button. The pop-up appearing costs 1 star.
+    // Guard against double taps: only the tap that opens the pop-up deducts, and never while the kid is fading.
+    if (wrongRoomMsg || kid.wrongFade || kid.helpPhase) return;
     setWrongRoomMsg(kid.id);
+    onWrongRoomPenalty();
   };
 
   const helpKid = () => {
@@ -515,14 +521,9 @@ export default function RoomView({
             const kid = kids.find((item) => item.id === wrongRoomMsg);
             if (!kid) return null;
             return (
-              <KidDialogue
+              <WrongRoomNotice
                 key={"wrong-" + kid.id}
-                name={kid.name}
-                sprite={kid.sprite ?? LUCY_SPRITE}
                 text={`That is not what ${kid.name} needs right now.`}
-                canHelp={false}
-                showOk
-                onHelp={() => undefined}
                 onClose={() => {
                   // OK or close: kid slowly fades out here (1.6s, same as Reject) and returns to the
                   // Living Room with the need still active. Aelia stays in this room.

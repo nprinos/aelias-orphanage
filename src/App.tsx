@@ -10,6 +10,7 @@ import { configureAudio, isAudioPlaying, tryStartAudio, unlockAudioFromGesture, 
 import {
   acceptWaitingKid,
   advancePlay,
+  applyStarLoss,
   beginHelpFade,
   beginWrongRoomFade,
   beginNextDay,
@@ -47,6 +48,7 @@ const SFX_SOURCES = [
   "./assets/v4/audio/rooster_crow.mp3",
   "./audio/kid_cry_soft.mp3",
   "./audio/wind_chimes.mp3",
+  "./audio/star_loss_sigh.mp3",
 ];
 
 function wait(ms: number): Promise<void> {
@@ -362,6 +364,8 @@ export default function App() {
           setArrivalAlert(true);
         }
         if (nextPlay.stars < beforeStars) {
+          // Any star lost on the clock (9 PM missed need, 11 PM bedtime): gentle descending bell-sigh.
+          playSfx("./audio/star_loss_sigh.mp3", settingsRef.current);
           setStarFlash(true);
           window.setTimeout(() => setStarFlash(false), 1200);
         }
@@ -601,6 +605,16 @@ export default function App() {
           onTravelToNeed={(kidId, room) => {
             const current = gameRef.current;
             commitPlay(moveKid(current.play, kidId, room), { room, x: 0.42, y: 0.86, facing: 1 });
+          }}
+          onWrongRoomPenalty={() => {
+            // Wrong-room pop-up appeared: lose 1 star right away (clamped at 0).
+            const current = gameRef.current.play;
+            if (current.stars <= 0) return;
+            commitPlay(applyStarLoss(current, 1));
+            playSfx("./audio/star_loss_sigh.mp3", settingsRef.current);
+            setStarFlash(true);
+            window.setTimeout(() => setStarFlash(false), 1200);
+            // Game Over is triggered by the clock tick on the next frame, exactly as for 9 PM / 11 PM losses.
           }}
           onWrongRoomDismiss={(kidId) => {
             commitPlay(beginWrongRoomFade(gameRef.current.play, kidId));

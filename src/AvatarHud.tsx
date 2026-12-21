@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { MAX_STARS, portraitSrc } from "./types";
 
 const STAR_PATH =
@@ -35,11 +36,18 @@ function Star({ filled, index }: { filled: boolean; index: number }) {
   );
 }
 
-export default function AvatarHud({ characterId, level, stars, illuminated = false, starFlash = false }: AvatarHudProps) {
+export default function AvatarHud({ characterId, level, stars, illuminated = false }: AvatarHudProps) {
+  // Gentle left-right wobble whenever stars change (gained or lost), never on mount/load/Continue.
+  const prevStars = useRef<number | null>(null);
+  const [wobble, setWobble] = useState(0);
+  useEffect(() => {
+    if (prevStars.current !== null && prevStars.current !== stars) setWobble((n) => n + 1);
+    prevStars.current = stars;
+  }, [stars]);
   return (
     <div
-      className={`avatar-hud ${illuminated ? "is-illuminated" : ""} ${starFlash ? "is-star-flash" : ""}`}
-      aria-label={`Level ${level}, ${stars} of ${MAX_STARS} stars`}
+      className={`avatar-hud ${illuminated ? "is-illuminated" : ""} ${wobble > 0 ? (wobble % 2 ? "is-star-wobble-a" : "is-star-wobble-b") : ""}`}
+      data-wobble={wobble}      aria-label={`Level ${level}, ${stars} of ${MAX_STARS} stars`}
     >
       <div className="hud-tape" aria-hidden="true" />
       {illuminated ? (
