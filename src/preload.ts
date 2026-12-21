@@ -1,0 +1,40 @@
+import { ROOMS } from "./rooms";
+import { CHARACTER_COUNT, characterSrc, portraitSrc, roomSrc } from "./types";
+
+let preloadPromise: Promise<void> | null = null;
+
+function loadImage(src: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error(`Could not load ${src}`));
+    image.src = src;
+  });
+}
+
+export function preloadGameArt(): Promise<void> {
+  if (!preloadPromise) {
+    const sources = [
+      "/title/title_norays.png",
+      "/avatar/bg_bedroom.jpg",
+      "/map/map_icon_opt2.png",
+      "/map/map_expanded_bg.png",
+      "/map/pink_pin.png",
+      "/assets/v4/images/clock_3.jpg",
+      "/assets/v4/images/clock_3_face.png",
+      "/assets/v4/images/letter_3.jpg",
+      "/assets/v4/images/form_3.jpg",
+      "/assets/v4/images/gameover_4.jpg",
+      "/assets/v4/images/day10_congrats.jpg",
+      "/assets/v4/images/lucy_opt3_transparent.png",
+      "/assets/v4/images/lucy_sleep_3.jpg",
+      "/assets/v4/images/night_owl.jpg",
+      "/assets/v4/images/sunrise_rooster.jpg",
+      ...Array.from({ length: CHARACTER_COUNT }, (_, index) => characterSrc(index + 1)),
+      ...Array.from({ length: CHARACTER_COUNT }, (_, index) => portraitSrc(index + 1)),
+      ...ROOMS.map((room) => roomSrc(room.id)),
+    ];
+    preloadPromise = Promise.all(sources.map((src) => loadImage(src))).then(() => undefined);
+  }
+  return preloadPromise;
+}

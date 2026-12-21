@@ -1,0 +1,601 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import CharacterSelect from "./CharacterSelect";
+import CongratsScreen from "./CongratsScreen";
+import GameOverScreen from "./GameOverScreen";
+import LetterScreen from "./LetterScreen";
+import NightTransition from "./NightTransition";
+import RoomView from "./RoomView";
+import TitleScreen from "./TitleScreen";
+import { configureAudio, isAudioPlaying, tryStartAudio, unlockAudioFromGesture } from "./audio";
+import {
+  acceptWaitingKid,
+  advancePlay,
+  beginNextDay,
+  defaultPlay,
+  fulfillNeed,
+  rejectWaitingKid,
+  resetRun,
+  setPlayHour,
+  spawnArrival,
+  type NeedType,
+  type PlayState,
+} from "./game";
+import { preloadGameArt } from "./preload";
+import { defaultSave, hasSave, readSave, readSettings, writeSave, writeSettings } from "./save";
+import { playSfx } from "./sfx";
+import {
+  DEFAULT_CHARACTER_ID,
+  DEFAULT_ROOM,
+  type RoomId,
+  type SaveData,
+  type Screen,
+  type SettingsState,
+} from "./types";
+
+const CROSSFADE_MS = 500;
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+declare global {
+  interface Window {
+    __aeliaDebug?: {
+      getState: () => unknown;
+      setHour: (hour: number) => void;
+      triggerArrival: () => void;
+      triggerNeed: (needType: NeedType) => void;
+      setStars: (stars: number) => void;
+      setDay: (day: number) => void;
+    };
+  }
+}
+
+export default function App() {
+  const initialSave = useMemo(() => readSave(), []);
+  const [screen, setScreen] = useState<Screen>("title");
+  const [game, setGame] = useState<SaveData>(initialSave ?? defaultSave());
+  const [savePresent, setSavePresent] = useState(() => hasSave());
+  const [settings, setSettings] = useState<SettingsState>(() => readSettings());
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [warningOpen, setWarningOpen] = useState(false);
+  const [charactersReady, setCharactersReady] = useState(false);
+  const [titleMounted, setTitleMounted] = useState(true);
+  const [leaving, setLeaving] = useState<Screen | null>(null);
+  const [roomModal, setRoomModal] = useState(false);
+  const [nightPhase, setNightPhase] = useState<"owl" | "rooster" | "none">("none");
+  const [pendingLevelGlow, setPendingLevelGlow] = useState(false);
+  const [starFlash, setStarFlash] = useState(false);
+  const [arrivalAlert, setArrivalAlert] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const nightStartedRef = useRef(false);
+  const nightPhaseRef = useRef(nightPhase);
+  nightPhaseRef.current = nightPhase;
+  const goToRef = useRef<(next: Screen, nextGame: SaveData) => void>(() => undefined);
+  const charactersReadyRef = useRef(false);
+  charactersReadyRef.current = charactersReady;
+  const fadingRef = useRef(false);
+  const readyWaiters = useRef<Array<() => void>>([]);
+  const gameRef = useRef(game);
+  const screenRef = useRef(screen);
+  const settingsRef = useRef(settings);
+  const pauseRef = useRef(false);
+  gameRef.current = game;
+  screenRef.current = screen;
+  settingsRef.current = settings;
+
+  const play = game.play;
+
+  useEffect(() => {
+    configureAudio(settings);
+    writeSettings(settings);
+    void tryStartAudio();
+  }, [settings]);
+
+  useEffect(() => {
+    const unlock = () => {
+      unlockAudioFromGesture();
+      void tryStartAudio().then(() => {
+        if (!isAudioPlaying()) return;
+        window.removeEventListener("pointerdown", unlock, true);
+        window.removeEventListener("touchstart", unlock, true);
+        window.removeEventListener("click", unlock, true);
+        window.removeEventListener("keydown", unlock, true);
+      });
+    };
+    window.addEventListener("pointerdown", unlock, true);
+    window.addEventListener("touchstart", unlock, true);
+    window.addEventListener("click", unlock, true);
+    window.addEventListener("keydown", unlock, true);
+    void tryStartAudio().then(() => {
+      if (isAudioPlaying()) {
+        window.removeEventListener("pointerdown", unlock, true);
+        window.removeEventListener("touchstart", unlock, true);
+        window.removeEventListener("click", unlock, true);
+        window.removeEventListener("keydown", unlock, true);
+      }
+    });
+    return () => {
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("touchstart", unlock, true);
+      window.removeEventListener("click", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    void preloadGameArt().catch(() => {
+      /* CharacterSelect reports readiness after the art is decoded. */
+    });
+  }, []);
+
+  const markCharactersReady = useCallback(() => {
+    setCharactersReady(true);
+    const waiters = readyWaiters.current;
+    readyWaiters.current = [];
+    waiters.forEach((resolve) => resolve());
+  }, []);
+
+  const waitForCharacters = () => {
+    if (charactersReadyRef.current) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const timer = window.setTimeout(resolve, 5000);
+      readyWaiters.current.push(() => {
+        window.clearTimeout(timer);
+        resolve();
+      });
+    });
+  };
+
+  const persist = (patch: Partial<SaveData> & { characterId: number }) => {
+    const saved = writeSave(patch);
+    gameRef.current = saved;
+    setGame(saved);
+    setSavePresent(true);
+    return saved;
+  };
+
+  const commitPlay = (nextPlay: PlayState, extra: Partial<SaveData> = {}) => {
+    const current = gameRef.current;
+    return persist({
+      ...current,
+      ...extra,
+      characterId: current.characterId,
+      stars: nextPlay.stars,
+      level: nextPlay.level,
+      play: nextPlay,
+    });
+  };
+
+  const goTo = (next: Screen, nextGame: SaveData) => {
+    const from = screenRef.current;
+    if (fadingRef.current || next === from) return;
+    fadingRef.current = true;
+    screenRef.current = next;
+    void (async () => {
+      if (next === "characters" || next === "room" || next === "letter") await waitForCharacters();
+      const resumeScreen = next === "title" ? (from === "characters" ? "characters" : from === "letter" ? "letter" : "room") : next;
+      persist({ ...nextGame, characterId: nextGame.characterId, screen: resumeScreen });
+      if (next === "title") setTitleMounted(true);
+      setScreen(next);
+      screenRef.current = next;
+      setLeaving(from);
+      await wait(CROSSFADE_MS);
+      if (from === "title") setTitleMounted(false);
+      setLeaving(null);
+      fadingRef.current = false;
+    })();
+  };
+  goToRef.current = goTo;
+
+  const startNight = useCallback(() => {
+    const current = gameRef.current;
+    if (screenRef.current !== "room" || nightStartedRef.current || fadingRef.current) return;
+    nightStartedRef.current = true;
+    setNightPhase("owl");
+    playSfx("/assets/v4/audio/owl_hoot.mp3", settingsRef.current);
+    goToRef.current("night", { ...current, screen: "night" });
+    window.setTimeout(() => {
+      setNightPhase("rooster");
+      playSfx("/assets/v4/audio/rooster_crow.mp3", settingsRef.current);
+    }, 2500);
+    window.setTimeout(() => {
+      const latest = gameRef.current;
+      if (latest.play.day >= 10) {
+        nightStartedRef.current = false;
+        goToRef.current("congrats", { ...latest, screen: "congrats" });
+        return;
+      }
+      nightStartedRef.current = false;
+      const nextPlay = beginNextDay(latest.play);
+      const saved = writeSave({
+        ...latest,
+        characterId: latest.characterId,
+        screen: "room",
+        room: "living",
+        x: 0.42,
+        y: 0.86,
+        level: nextPlay.level,
+        stars: nextPlay.stars,
+        play: nextPlay,
+      });
+      setGame(saved);
+      setPendingLevelGlow(true);
+      goToRef.current("room", saved);
+    }, 5000);
+  }, []);
+
+  useEffect(() => {
+    if (nightPhase === "none") return;
+    if (screen === "night" || leaving === "night" || leaving !== null) return;
+    setNightPhase("none");
+  }, [nightPhase, screen, leaving]);
+
+  useEffect(() => {
+    if (!pendingLevelGlow) return;
+    let cancelled = false;
+    let frame = 0;
+
+    const livingRoomReady = () =>
+      nightPhaseRef.current === "none" &&
+      screenRef.current === "room" &&
+      !fadingRef.current &&
+      !document.querySelector(".night-screen") &&
+      !!document.querySelector(".room-layer.is-visible .avatar-hud");
+
+    const armGlowClock = () => {
+      if (cancelled) return;
+      if (!livingRoomReady() || !document.querySelector(".room-layer.is-visible .avatar-hud.is-illuminated")) {
+        frame = window.requestAnimationFrame(waitForPaintedRoom);
+        return;
+      }
+      // The illuminated Living Room HUD is on screen. Hold that glow for a full 5 seconds.
+      setPendingLevelGlow(false);
+      commitPlay({
+        ...gameRef.current.play,
+        levelGlowUntil: Date.now() + 5000,
+      });
+    };
+
+    const showGlow = () => {
+      if (cancelled) return;
+      if (!livingRoomReady()) {
+        frame = window.requestAnimationFrame(waitForPaintedRoom);
+        return;
+      }
+      commitPlay({
+        ...gameRef.current.play,
+        levelGlowUntil: Date.now() + 60_000,
+      });
+      frame = window.requestAnimationFrame(() => {
+        frame = window.requestAnimationFrame(armGlowClock);
+      });
+    };
+
+    const waitForPaintedRoom = () => {
+      if (cancelled) return;
+      if (!livingRoomReady()) {
+        frame = window.requestAnimationFrame(waitForPaintedRoom);
+        return;
+      }
+      // First frame commits the Living Room; the second runs after that frame is painted.
+      frame = window.requestAnimationFrame(() => {
+        frame = window.requestAnimationFrame(showGlow);
+      });
+    };
+
+    frame = window.requestAnimationFrame(waitForPaintedRoom);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+    };
+  }, [pendingLevelGlow]);
+
+  useEffect(() => {
+    pauseRef.current =
+      screen !== "room" ||
+      leaving !== null ||
+      roomModal ||
+      settingsOpen ||
+      warningOpen;
+  }, [screen, leaving, roomModal, settingsOpen, warningOpen, play.dayComplete]);
+
+  useEffect(() => {
+    let frame = 0;
+    let last = performance.now();
+    const tick = (stamp: number) => {
+      const dt = Math.min(0.25, (stamp - last) / 1000);
+      last = stamp;
+      setNow(Date.now());
+      if (!pauseRef.current) {
+        const current = gameRef.current;
+        const beforeStars = current.play.stars;
+        const hadWaiting = !!current.play.waitingKid;
+        const nextPlay = advancePlay(current.play, dt);
+        const minuteChanged = Math.floor(nextPlay.minutes) !== Math.floor(current.play.minutes);
+        const notable =
+          nextPlay.stars !== current.play.stars ||
+          nextPlay.waitingKid !== current.play.waitingKid ||
+          nextPlay.dayComplete !== current.play.dayComplete ||
+          nextPlay.kids.some((kid, index) => kid.need !== current.play.kids[index]?.need);
+        const updated = {
+          ...current,
+          stars: nextPlay.stars,
+          level: nextPlay.level,
+          play: nextPlay,
+        };
+        gameRef.current = updated;
+        setGame(updated);
+        if (minuteChanged || notable) {
+          writeSave({ ...updated, characterId: updated.characterId });
+        }
+        if (!hadWaiting && nextPlay.waitingKid) {
+          playSfx("/assets/v4/audio/bell_ding.mp3", settingsRef.current);
+          setArrivalAlert(true);
+        }
+        if (nextPlay.stars < beforeStars) {
+          setStarFlash(true);
+          window.setTimeout(() => setStarFlash(false), 1200);
+        }
+        if (nextPlay.stars <= 0) {
+          goTo("gameover", { ...updated, screen: "gameover" });
+        } else if (nextPlay.dayComplete) {
+          startNight();
+        }
+      }
+      frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [startNight]);
+
+  useEffect(() => {
+    if (play.dayComplete && screen === "room" && leaving === null) startNight();
+  }, [play.dayComplete, screen, leaving, startNight]);
+
+  useEffect(() => {
+    if (game.room === "checkin") setArrivalAlert(false);
+  }, [game.room]);
+
+  const applyDebugPlay = (nextPlay: PlayState) => {
+    const saved = commitPlay(nextPlay, { screen: screenRef.current === "title" ? gameRef.current.screen : screenRef.current });
+    if (saved.play.stars <= 0) goTo("gameover", { ...saved, screen: "gameover" });
+    else if (saved.play.dayComplete) startNight();
+    return saved;
+  };
+
+  useEffect(() => {
+    window.__aeliaDebug = {
+      getState: () => {
+        const current = gameRef.current;
+        return {
+          day: current.play.day,
+          hour: current.play.minutes / 60,
+          stars: current.play.stars,
+          level: current.play.level,
+          currentRoom: current.room,
+          kids: current.play.kids,
+          waitingKid: current.play.waitingKid,
+          activeScreen: screenRef.current,
+          levelIlluminated: Date.now() < current.play.levelGlowUntil,
+          nightPhase: nightPhaseRef.current,
+        };
+      },
+      setHour: (hour: number) => {
+        applyDebugPlay(setPlayHour(gameRef.current.play, hour));
+      },
+      triggerArrival: () => {
+        const current = gameRef.current.play;
+        const next = spawnArrival({ ...current, arrivalResolvedToday: false });
+        if (next.waitingKid && !current.waitingKid) {
+          playSfx("/assets/v4/audio/bell_ding.mp3", settingsRef.current);
+          setArrivalAlert(true);
+        }
+        applyDebugPlay(next);
+      },
+      triggerNeed: (needType: NeedType) => {
+        const current = gameRef.current.play;
+        if (current.kids.length === 0) return;
+        applyDebugPlay({
+          ...current,
+          kids: current.kids.map((kid, index) => (index === 0 ? { ...kid, need: needType, asleep: false } : kid)),
+        });
+      },
+      setStars: (stars: number) => {
+        const next = Math.max(0, Math.min(5, Math.round(stars)));
+        applyDebugPlay({ ...gameRef.current.play, stars: next });
+      },
+      setDay: (day: number) => {
+        const nextDay = Math.max(1, Math.min(10, Math.round(day)));
+        applyDebugPlay({
+          ...gameRef.current.play,
+          day: nextDay,
+          level: nextDay,
+          minutes: 7 * 60,
+          dayComplete: false,
+          arrivalResolvedToday: false,
+          ninePmDone: false,
+          elevenPmDone: false,
+        });
+      },
+    };
+    return () => {
+      delete window.__aeliaDebug;
+    };
+  }, []);
+
+  const handlePlay = () => {
+    if (savePresent) {
+      setWarningOpen(true);
+      return;
+    }
+    goTo("characters", { ...defaultSave(DEFAULT_CHARACTER_ID), screen: "characters" });
+  };
+
+  const handleContinue = () => {
+    const save = readSave();
+    if (!save) return;
+    if (save.play.stars <= 0) {
+      goTo("gameover", save);
+      return;
+    }
+    if (save.screen === "letter" || (!save.play.letterDone && save.screen !== "characters")) {
+      goTo("letter", save);
+      return;
+    }
+    if (save.screen === "characters" || !save.play.letterDone) {
+      goTo("characters", save);
+      return;
+    }
+    goTo("room", { ...save, screen: "room" });
+  };
+
+  const handleConfirmNewGame = () => {
+    setWarningOpen(false);
+    goTo("characters", {
+      ...defaultSave(DEFAULT_CHARACTER_ID),
+      screen: "characters",
+      room: DEFAULT_ROOM,
+      play: defaultPlay(),
+    });
+  };
+
+  const handleCharacterChange = (next: number) => {
+    setGame((current) => ({ ...current, characterId: next }));
+    persist({ characterId: next, screen: "characters" });
+  };
+
+  const handleBack = () => {
+    goTo("title", { ...game, screen: "title" });
+  };
+
+  const handleDone = () => {
+    if (game.play.letterDone) {
+      goTo("room", { ...game, screen: "room", room: game.room || DEFAULT_ROOM });
+      return;
+    }
+    goTo("letter", { ...game, screen: "letter" });
+  };
+
+  const handleStartWorking = () => {
+    const nextPlay = { ...resetRun(true), letterDone: true };
+    goTo("room", {
+      ...game,
+      screen: "room",
+      room: "living",
+      x: 0.42,
+      y: 0.86,
+      level: 1,
+      stars: 3,
+      play: nextPlay,
+    });
+  };
+
+  const handleRoomChange = (room: RoomId) => {
+    if (room === game.room) return;
+    persist({ ...game, characterId: game.characterId, room, screen: "room" });
+  };
+
+  const handlePoseChange = useCallback((pose: { x: number; y: number; facing: 1 | -1 }) => {
+    setGame((current) => writeSave({ ...current, characterId: current.characterId, ...pose, screen: "room" }));
+  }, []);
+
+  const handleBackToTitle = () => {
+    goTo("title", { ...game, screen: "room" });
+  };
+
+  const resetToLiving = () => {
+    const nextPlay = resetRun(true);
+    goTo("room", {
+      ...defaultSave(game.characterId),
+      characterId: game.characterId,
+      screen: "room",
+      room: "living",
+      play: nextPlay,
+    });
+  };
+
+  const layer = (name: Screen, visible: boolean, interactive: boolean) =>
+    `screen-layer ${name}-layer ${visible ? "is-visible" : ""} ${leaving === name ? "is-leaving" : ""} ${interactive ? "is-active" : ""}`;
+
+  const roomVisible = screen === "room" || leaving === "room";
+  const roomInteractive = screen === "room" && leaving === null;
+  const charactersVisible = screen === "characters" || leaving === "characters";
+  const charactersInteractive = screen === "characters" && leaving === null;
+
+  return (
+    <div className="app-shell">
+      <div className={layer("room", roomVisible, roomInteractive)} aria-hidden={!roomInteractive}>
+        <RoomView
+          room={game.room}
+          characterId={game.characterId}
+          level={play.level}
+          stars={play.stars}
+          pose={{ x: game.x, y: game.y, facing: game.facing }}
+          interactive={roomInteractive}
+          settings={settings}
+          minutes={play.minutes}
+          kids={play.kids}
+          waitingKid={play.waitingKid}
+          arrivalAlert={arrivalAlert && !!play.waitingKid}
+          illuminated={now < play.levelGlowUntil}
+          starFlash={starFlash}
+          onPoseChange={handlePoseChange}
+          onRoomChange={handleRoomChange}
+          onSettingsChange={setSettings}
+          onBackToTitle={handleBackToTitle}
+          onModalChange={setRoomModal}
+          onAcceptKid={() => commitPlay(acceptWaitingKid(gameRef.current.play))}
+          onRejectKid={() => {
+            setArrivalAlert(false);
+            commitPlay(rejectWaitingKid(gameRef.current.play));
+          }}
+          onFulfillNeed={(kidId) => commitPlay(fulfillNeed(gameRef.current.play, kidId))}
+        />
+      </div>
+      <div className={layer("characters", charactersVisible, charactersInteractive)} aria-hidden={!charactersInteractive}>
+        <CharacterSelect
+          characterId={game.characterId}
+          interactive={charactersInteractive}
+          onReady={markCharactersReady}
+          onChange={handleCharacterChange}
+          onBack={handleBack}
+          onDone={handleDone}
+        />
+      </div>
+      <div className={layer("letter", screen === "letter" || leaving === "letter", screen === "letter" && leaving === null)}>
+        <LetterScreen onStart={handleStartWorking} />
+      </div>
+      <div className={layer("gameover", screen === "gameover" || leaving === "gameover", screen === "gameover" && leaving === null)}>
+        <GameOverScreen onTryAgain={resetToLiving} />
+      </div>
+      <div className={layer("congrats", screen === "congrats" || leaving === "congrats", screen === "congrats" && leaving === null)}>
+        <CongratsScreen kidCount={play.kids.length} onPlayAgain={resetToLiving} onContinue={handleBackToTitle} />
+      </div>
+      {nightPhase !== "none" ? (
+        <div className={layer("night", screen === "night" || leaving === "night", false)}>
+          <NightTransition phase={nightPhase === "rooster" ? "rooster" : "owl"} />
+        </div>
+      ) : null}
+      {titleMounted ? (
+        <div className={`screen-layer title-fade ${leaving === "title" ? "is-leaving" : ""}`}>
+          <TitleScreen
+            hasSave={savePresent}
+            settings={settings}
+            settingsOpen={settingsOpen}
+            warningOpen={warningOpen}
+            onPlay={handlePlay}
+            onContinue={handleContinue}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onCloseSettings={() => setSettingsOpen(false)}
+            onSettingsChange={setSettings}
+            onCancelNewGame={() => setWarningOpen(false)}
+            onConfirmNewGame={handleConfirmNewGame}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}

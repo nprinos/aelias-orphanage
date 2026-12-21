@@ -1,0 +1,256 @@
+import { LUCY_DIALOGUE, type DialogueKey } from "./lucyDialogue";
+import type { RoomId } from "./types";
+
+export type NeedType = "hungry" | "play" | "bathroom" | "story" | "sleep";
+
+export type KidProfile = {
+  id: string;
+  name: string;
+  age: number;
+  loves: string;
+  notes: string;
+  voiced: boolean;
+};
+
+export type KidState = KidProfile & {
+  bed: number;
+  need: NeedType | null;
+  nextNeedAt: number;
+  asleep: boolean;
+  daytimeFailed: boolean;
+  sleepFailed: boolean;
+};
+
+export type PlayState = {
+  day: number;
+  minutes: number;
+  stars: number;
+  level: number;
+  kids: KidState[];
+  waitingKid: KidProfile | null;
+  nextKidIndex: number;
+  arrivalResolvedToday: boolean;
+  ninePmDone: boolean;
+  elevenPmDone: boolean;
+  dayComplete: boolean;
+  letterDone: boolean;
+  levelGlowUntil: number;
+};
+
+export const DAY_START = 7 * 60;
+export const MIDNIGHT = 24 * 60;
+export const NINE_PM = 21 * 60;
+export const ELEVEN_PM = 23 * 60;
+export const KID_CAP = 8;
+export const GAME_MINUTES_PER_REAL_SECOND = 1;
+
+export const LUCY_PROFILE: KidProfile = {
+  id: "lucy",
+  name: "Lucy",
+  age: 7,
+  loves: "Yellow shoes & stories",
+  notes: "Curious and kind",
+  voiced: true,
+};
+
+export const KID_PROFILES: KidProfile[] = [LUCY_PROFILE];
+
+export const NEED_ROOM: Record<NeedType, RoomId> = {
+  hungry: "kitchen",
+  play: "playroom",
+  bathroom: "bathroom",
+  story: "library",
+  sleep: "bedroom",
+};
+
+export const DAYTIME_NEEDS: NeedType[] = ["hungry", "play", "bathroom", "story"];
+
+export function defaultPlay(): PlayState {
+  return {
+    day: 1,
+    minutes: DAY_START,
+    stars: 3,
+    level: 1,
+    kids: [],
+    waitingKid: null,
+    nextKidIndex: 0,
+    arrivalResolvedToday: false,
+    ninePmDone: false,
+    elevenPmDone: false,
+    dayComplete: false,
+    letterDone: false,
+    levelGlowUntil: 0,
+  };
+}
+
+export function arrivalMinute(day: number): number | null {
+  if (day < 1 || day > 10 || day === 4 || day === 8) return null;
+  return day === 1 ? 7 * 60 + 30 : 10 * 60;
+}
+
+export function formatClock(minutes: number): { label: string; badge: string; hourAngle: number; minuteAngle: number } {
+  const wrapped = ((minutes % MIDNIGHT) + MIDNIGHT) % MIDNIGHT;
+  const hour24 = Math.floor(wrapped / 60);
+  const minute = Math.floor(wrapped % 60);
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  const badge = hour24 >= 12 && hour24 < 24 ? "PM" : "AM";
+  return {
+    label: `${hour12}:${String(minute).padStart(2, "0")}`,
+    badge: minutes >= MIDNIGHT ? "AM" : badge,
+    hourAngle: ((hour24 % 12) + minute / 60) * 30,
+    minuteAngle: minute * 6,
+  };
+}
+
+export function needLine(kid: KidProfile, need: NeedType | "arrival" | "thanks"): string {
+  const key: DialogueKey =
+    need === "arrival" ? "arrival" : need === "thanks" ? "happy_thank_you" : need === "sleep" ? "sleepy" : need;
+  const line = LUCY_DIALOGUE[key];
+  if (kid.voiced) return line;
+  if (need === "arrival") return `Hi! I'm ${kid.name}! Can I stay here?`;
+  return line.replace("Lucy", kid.name);
+}
+
+function randomNeedDelay(): number {
+  return 90 + Math.random() * 90;
+}
+
+function scheduleNeed(kid: KidState, minutes: number): KidState {
+  return { ...kid, need: null, nextNeedAt: minutes + randomNeedDelay(), asleep: false };
+}
+
+export function spawnArrival(play: PlayState): PlayState {
+  if (play.waitingKid || play.kids.length >= KID_CAP || play.arrivalResolvedToday) return play;
+  if (play.kids.some((kid) => kid.id === LUCY_PROFILE.id)) return play;
+  return { ...play, waitingKid: LUCY_PROFILE, nextKidIndex: 1 };
+}
+
+export function acceptWaitingKid(play: PlayState): PlayState {
+  if (!play.waitingKid || play.kids.length >= KID_CAP) return play;
+  const bed = play.kids.length;
+  const kid: KidState = {
+    ...play.waitingKid,
+    bed,
+    need: null,
+    nextNeedAt: play.minutes + randomNeedDelay(),
+    asleep: false,
+    daytimeFailed: false,
+    sleepFailed: false,
+  };
+  return {
+    ...play,
+    kids: [...play.kids, kid],
+    waitingKid: null,
+    arrivalResolvedToday: true,
+  };
+}
+
+export function rejectWaitingKid(play: PlayState): PlayState {
+  if (!play.waitingKid) return play;
+  return { ...play, waitingKid: null, arrivalResolvedToday: true };
+}
+
+export function fulfillNeed(play: PlayState, kidId: string): PlayState {
+  const kids = play.kids.map((kid) => {
+    if (kid.id !== kidId || !kid.need) return kid;
+    if (kid.need === "sleep") return { ...kid, need: null, asleep: true, sleepFailed: false };
+    return scheduleNeed({ ...kid, daytimeFailed: false }, play.minutes);
+  });
+  const fulfilled = play.kids.some((kid) => kid.id === kidId && kid.need);
+  return {
+    ...play,
+    kids,
+    stars: fulfilled ? Math.min(5, play.stars + 1) : play.stars,
+  };
+}
+
+export function applyStarLoss(play: PlayState, amount: number): PlayState {
+  if (amount <= 0) return play;
+  return { ...play, stars: Math.max(0, play.stars - amount) };
+}
+
+function evaluateNine(play: PlayState): PlayState {
+  if (play.ninePmDone) return play;
+  let lost = 0;
+  const kids = play.kids.map((kid) => {
+    if (kid.asleep) return kid;
+    const failed = kid.need !== null && kid.need !== "sleep";
+    if (failed) lost += 1;
+    return {
+      ...kid,
+      need: "sleep" as const,
+      daytimeFailed: failed || kid.daytimeFailed,
+      asleep: false,
+    };
+  });
+  return applyStarLoss({ ...play, kids, ninePmDone: true }, lost);
+}
+
+function evaluateEleven(play: PlayState): PlayState {
+  if (play.elevenPmDone) return play;
+  let lost = 0;
+  const kids = play.kids.map((kid) => {
+    if (kid.asleep || kid.need !== "sleep") return kid;
+    lost += 1;
+    return { ...kid, sleepFailed: true };
+  });
+  return applyStarLoss({ ...play, kids, elevenPmDone: true }, lost);
+}
+
+function maybeArrive(play: PlayState): PlayState {
+  const at = arrivalMinute(play.day);
+  if (at === null || play.minutes < at) return play;
+  return spawnArrival(play);
+}
+
+function maybeNeeds(play: PlayState): PlayState {
+  if (play.minutes >= NINE_PM) return play;
+  let changed = false;
+  const kids = play.kids.map((kid) => {
+    if (kid.asleep || kid.need || play.minutes < kid.nextNeedAt) return kid;
+    changed = true;
+    const need = DAYTIME_NEEDS[Math.floor(Math.random() * DAYTIME_NEEDS.length)];
+    return { ...kid, need };
+  });
+  return changed ? { ...play, kids } : play;
+}
+
+export function advancePlay(play: PlayState, deltaMinutes: number): PlayState {
+  if (deltaMinutes <= 0 || play.dayComplete) return play;
+  let next = { ...play, minutes: Math.min(MIDNIGHT, play.minutes + deltaMinutes) };
+  next = maybeArrive(next);
+  next = maybeNeeds(next);
+  if (next.minutes >= NINE_PM) next = evaluateNine(next);
+  if (next.minutes >= ELEVEN_PM) next = evaluateEleven(next);
+  if (next.minutes >= MIDNIGHT) next = { ...next, minutes: MIDNIGHT, dayComplete: true };
+  return next;
+}
+
+export function setPlayHour(play: PlayState, hour: number): PlayState {
+  const target = Math.max(DAY_START, Math.min(MIDNIGHT, Math.round(hour * 60)));
+  if (target <= play.minutes) {
+    return { ...play, minutes: target, dayComplete: target >= MIDNIGHT };
+  }
+  return advancePlay(play, target - play.minutes);
+}
+
+export function beginNextDay(play: PlayState): PlayState {
+  const day = play.day + 1;
+  return {
+    ...play,
+    day,
+    minutes: DAY_START,
+    level: day,
+    kids: play.kids.map((kid) => scheduleNeed({ ...kid, daytimeFailed: false, sleepFailed: false }, DAY_START)),
+    waitingKid: null,
+    arrivalResolvedToday: false,
+    ninePmDone: false,
+    elevenPmDone: false,
+    dayComplete: false,
+    levelGlowUntil: 0,
+  };
+}
+
+export function resetRun(letterDone = true): PlayState {
+  return { ...defaultPlay(), letterDone };
+}
