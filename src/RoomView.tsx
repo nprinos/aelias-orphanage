@@ -5,8 +5,19 @@ import KidDialogue from "./KidDialogue";
 import KidForm from "./KidForm";
 import NeedBubble from "./NeedBubble";
 import OrphanageMap from "./OrphanageMap";
-import { ARRIVAL_NEED, LUCY_SPRITE, NEED_ROOM, type KidProfile, type KidState, type NeedType } from "./game";
-import { kidLine } from "./kidDialogue";
+import {
+  ARRIVAL_NEED,
+  CHECKIN_SPOT,
+  LUCY_SPRITE,
+  NEED_ROOM,
+  fulfillmentSpotX,
+  livingSpotX,
+  type KidProfile,
+  type KidState,
+  type NeedType,
+} from "./game";
+import { kidIdleLine, kidLine } from "./kidDialogue";
+import { playSfx } from "./sfx";
 import { characterSrc, roomSrc, type RoomId, type SettingsState } from "./types";
 
 type Pose = {
@@ -37,6 +48,8 @@ type RoomViewProps = {
   onAcceptKid: () => void;
   onRejectKid: () => void;
   onFulfillNeed: (kidId: string) => void;
+  onTravelToNeed: (kidId: string, room: RoomId) => void;
+  onReturnToLiving: () => void;
 };
 
 const FLOOR_TOP = 0.7;
@@ -107,6 +120,8 @@ export default function RoomView({
   onAcceptKid,
   onRejectKid,
   onFulfillNeed,
+  onTravelToNeed,
+  onReturnToLiving,
 }: RoomViewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const poseRef = useRef(pose);
@@ -126,6 +141,28 @@ export default function RoomView({
   const [fadingRoom, setFadingRoom] = useState<RoomId | null>(null);
   const fadeKey = useRef(0);
   const [fadeToken, setFadeToken] = useState(0);
+  const [sparkleToken, setSparkleToken] = useState(0);
+  const helpTimer = useRef<number | null>(null);
+  // Rejected or midnight-expired waiting kid: kept on screen briefly for the slow fade-out.
+  const [leavingKid, setLeavingKid] = useState<KidProfile | null>(null);
+  const prevWaitingRef = useRef<KidProfile | null>(waitingKid);
+  const kidsRef = useRef(kids);
+  kidsRef.current = kids;
+
+  useEffect(() => {
+    const prev = prevWaitingRef.current;
+    prevWaitingRef.current = waitingKid;
+    if (!prev || waitingKid) return;
+    // Accepted kids stay in the kids list (settling in check-in); otherwise the kid was rejected or missed.
+    if (kidsRef.current.some((kid) => kid.id === prev.id)) return;
+    setLeavingKid(prev);
+    const timer = window.setTimeout(() => setLeavingKid(null), 1700);
+    return () => window.clearTimeout(timer);
+  }, [waitingKid]);
+
+  useEffect(() => () => {
+    if (helpTimer.current !== null) window.clearTimeout(helpTimer.current);
+  }, []);
 
   // Leaving the room (Settings → Back to Title → New Game) must close Settings and the map
   // so they are not still open when the player returns to the Living Room.
@@ -291,39 +328,72 @@ export default function RoomView({
     if (next !== room) onRoomChange(next);
   };
 
+  // Kids never follow Aelia: each kid is only drawn in the room it is currently fixed in.
   const visibleKids = [
-    ...(waitingKid && room === "checkin" ? [{ ...waitingKid, waiting: true as const, need: ARRIVAL_NEED, asleep: false, bed: -1 }] : []),
+    ...(waitingKid && room === "checkin"
+      ? [{ ...waitingKid, waiting: true as const, need: ARRIVAL_NEED, asleep: false, bed: -1, room: "checkin" as RoomId, settling: false, leaving: false }]
+      : []),
+    ...(leavingKid && !waitingKid && room === "checkin"
+      ? [{ ...leavingKid, waiting: true as const, need: null, asleep: false, bed: -1, room: "checkin" as RoomId, settling: false, leaving: true }]
+      : []),
     ...kids
-      .filter((kid) => (kid.asleep ? room === "bedroom" : true))
-      .map((kid) => ({ ...kid, waiting: false as const })),
+      .filter((kid) => (kid.room ?? "living") === room)
+      .map((kid) => ({ ...kid, waiting: false as const, leaving: false })),
   ];
 
-  // Tapping a kid (never the thought bubble) opens the Option 4 dialogue with a need x personality line.
-  const talkToKid = (kid: KidProfile & { waiting: boolean; need: NeedType | null; asleep: boolean }) => {
-    // Arriving (waiting) kids talk too: their need is the preset home need.
+  const kidSpotX = (kid: { id: string; waiting: boolean; room?: RoomId }, index: number): number => {
+    if (kid.waiting || kid.room === "checkin") return CHECKIN_SPOT;
+    if ((kid.room ?? "living") === "living") return livingSpotX(kid.id, index);
+    return fulfillmentSpotX(index);
+  };
+
+  // Tapping a kid (never the thought bubble) opens the Option 4 dialogue, never with a Help button.
+  const talkToKid = (kid: KidProfile & { id: string; waiting: boolean; need: NeedType | null; asleep: boolean }) => {
     if (kid.waiting) {
       openSpeech({ kidId: kid.id, text: kidLine(kid, ARRIVAL_NEED), canHelp: false });
       return;
     }
-    if (kid.asleep) {
-      openSpeech({ kidId: kid.id, text: kidLine(kid, null, "asleep"), canHelp: false });
+    if (kid.need) {
+      // Has a need: a sentence about that need, based on the kid's character.
+      openSpeech({ kidId: kid.id, text: kidLine(kid, kid.need), canHelp: false });
       return;
     }
-    const line = kidLine(kid, kid.need);
-    const helpRoom = kid.need ? NEED_ROOM[kid.need] : undefined;
-    const canHelp = !!helpRoom && room === helpRoom;
-    openSpeech({ kidId: kid.id, text: line, canHelp });
+    // No active need: one of 3 preset lines for this kid's character, picked at random.
+    openSpeech({ kidId: kid.id, text: kidIdleLine(kid), canHelp: false });
+  };
+
+  // A single tap on an accepted kid's need bubble.
+  const tapNeedBubble = (kid: KidState) => {
+    if (!kid.need || kid.settling) return;
+    const helpRoom = NEED_ROOM[kid.need];
+    if (!helpRoom) return;
+    openSpeech(null);
+    if (room === helpRoom && (kid.room ?? "living") === helpRoom) {
+      // Already in the fulfillment room: Option 4 with the Help button.
+      openSpeech({ kidId: kid.id, text: kidLine(kid, kid.need), canHelp: true });
+      return;
+    }
+    // Elsewhere (e.g. Living Room): crossfade to the fulfillment room with kid + Aelia.
+    onTravelToNeed(kid.id, helpRoom);
   };
 
   const helpKid = () => {
-    if (!speech?.canHelp) return;
+    if (!speech?.canHelp || helpTimer.current !== null) return;
     const kid = kids.find((item) => item.id === speech.kidId);
     if (!kid?.need) return;
+    playSfx("./audio/wind_chimes.mp3", settings);
+    setSparkleToken((token) => token + 1);
     onFulfillNeed(kid.id);
-    openSpeech({ kidId: kid.id, text: kidLine(kid, null, "thanks"), canHelp: false });
+    openSpeech(null);
+    // Let the subtle sparkles shimmer briefly, then kid and Aelia both respawn in the Living Room.
+    helpTimer.current = window.setTimeout(() => {
+      helpTimer.current = null;
+      setSparkleToken(0);
+      if (room !== "living") onReturnToLiving();
+    }, 1100);
   };
 
-  const sleeping = room === "bedroom" && kids.some((kid) => kid.asleep);
+  const sleeping = room === "bedroom" && kids.some((kid) => kid.asleep && kid.room === "bedroom");
 
   return (
     <div className="room-screen" ref={stageRef} onPointerDown={walkToPointer}>
@@ -339,6 +409,7 @@ export default function RoomView({
         />
       ) : null}
       {sleeping ? <div className="sleep-wash" aria-hidden="true" /> : null}
+      {sparkleToken ? <HelpSparkles key={sparkleToken} /> : null}
       <div
         className={`room-walker ${walking ? "is-walking" : ""} ${room === "bedroom" ? "is-bedroom" : ""}`}
         style={{
@@ -351,32 +422,37 @@ export default function RoomView({
       </div>
 
       {visibleKids.map((kid, index) => {
-        if (kid.asleep) return null;
-        const left = kid.waiting ? 0.62 : Math.min(0.86, renderPose.x + 0.16 + index * 0.08);
+        const left = kidSpotX(kid, index);
+        const fadeClass = kid.leaving ? " is-leaving-slow" : kid.settling ? " is-settling" : "";
         return (
           <div
             key={kid.id}
-            className={`kid-actor ${room === "bedroom" ? "is-bedroom" : ""}`}
+            className={`kid-actor ${room === "bedroom" ? "is-bedroom" : ""}${fadeClass}`}
+            data-kid={kid.id}
+            data-kid-room={kid.room ?? "living"}
             style={{ left: `${left * 100}%`, top: "86%" }}
             onPointerDown={(event) => event.stopPropagation()}
           >
-            {kid.need ? (
+            {kid.need && !kid.leaving ? (
               (() => {
                 // Only the home bubble of an arriving kid who is waiting for acceptance opens the Accept/Reject form.
                 const opensForm = kid.waiting && kid.need === "home" && !!waitingKid;
                 return (
                   <div
-                    className={"need-bubble-hit" + (opensForm ? " opens-form" : "")}
+                    className={"need-bubble-hit is-tappable" + (opensForm ? " opens-form" : "")}
                     data-kid={kid.id}
-                    role={opensForm ? "button" : undefined}
-                    aria-label={opensForm ? "Open " + kid.name + "'s arrival form" : undefined}
+                    role="button"
+                    aria-label={opensForm ? "Open " + kid.name + "'s arrival form" : kid.name + "'s need"}
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => {
-                      // Bubble taps never open the kid dialogue.
+                      // A simple single tap/click (never a long press). Bubble taps never open the kid's own dialogue.
                       event.stopPropagation();
-                      if (!opensForm) return;
-                      openSpeech(null);
-                      setFormOpen(true);
+                      if (opensForm) {
+                        openSpeech(null);
+                        setFormOpen(true);
+                        return;
+                      }
+                      if (!kid.waiting) tapNeedBubble(kid as unknown as KidState);
                     }}
                   >
                     <NeedBubble need={kid.need} />
@@ -542,6 +618,40 @@ export default function RoomView({
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+const SPARKLES = [
+  { x: 30, y: 34, size: 26, delay: 0, tone: "gold" },
+  { x: 41, y: 22, size: 18, delay: 0.18, tone: "pink" },
+  { x: 58, y: 26, size: 22, delay: 0.08, tone: "gold" },
+  { x: 69, y: 38, size: 17, delay: 0.3, tone: "lilac" },
+  { x: 36, y: 52, size: 15, delay: 0.36, tone: "lilac" },
+  { x: 64, y: 55, size: 20, delay: 0.22, tone: "pink" },
+  { x: 50, y: 44, size: 14, delay: 0.45, tone: "gold" },
+];
+
+/** Subtle hand-drawn pastel/gold sparkles shown only after Help is clicked in the fulfillment room. */
+function HelpSparkles() {
+  return (
+    <div className="help-sparkles" aria-hidden="true" data-sparkles="help">
+      {SPARKLES.map((sp, i) => (
+        <svg
+          key={i}
+          className={"help-sparkle tone-" + sp.tone}
+          viewBox="0 0 40 40"
+          style={{ left: "" + sp.x + "%", top: "" + sp.y + "%", width: sp.size, height: sp.size, animationDelay: "" + sp.delay + "s" }}
+        >
+          <path
+            d="M20 3 C21.5 13, 24 17.5, 37 20 C24 22.5, 21.5 27, 20 37 C18.5 27, 16 22.5, 3 20 C16 17.5, 18.5 13, 20 3 Z"
+            fill="currentColor"
+            stroke="rgba(255,255,255,0.7)"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ))}
     </div>
   );
 }

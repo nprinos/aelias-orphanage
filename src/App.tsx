@@ -13,9 +13,11 @@ import {
   beginNextDay,
   defaultPlay,
   fulfillNeed,
+  moveKid,
   rejectWaitingKid,
   resetRun,
   setPlayHour,
+  settleAcceptedKids,
   spawnArrival,
   type NeedType,
   type PlayState,
@@ -331,6 +333,16 @@ export default function App() {
         if (minuteChanged || notable) {
           writeSave({ ...updated, characterId: updated.characterId });
         }
+        if (
+          hadWaiting &&
+          !nextPlay.waitingKid &&
+          nextPlay.minutes >= 24 * 60 &&
+          (nextPlay.excludedKidIds ?? []).length > (current.play.excludedKidIds ?? []).length
+        ) {
+          // Midnight with the waiting kid neither accepted nor rejected: same as Reject.
+          playSfx("./audio/kid_cry_soft.mp3", settingsRef.current);
+          setArrivalAlert(false);
+        }
         if (!hadWaiting && nextPlay.waitingKid) {
           playSfx("./assets/v4/audio/bell_ding.mp3", settingsRef.current);
           setArrivalAlert(true);
@@ -360,7 +372,18 @@ export default function App() {
   }, [game.room]);
 
   const applyDebugPlay = (nextPlay: PlayState) => {
+    const hadWaitingBeforeDebug = !!gameRef.current.play.waitingKid;
+    const excludedBeforeDebug = (gameRef.current.play.excludedKidIds ?? []).length;
     const saved = commitPlay(nextPlay, { screen: screenRef.current === "title" ? gameRef.current.screen : screenRef.current });
+    if (
+      hadWaitingBeforeDebug &&
+      !saved.play.waitingKid &&
+      saved.play.minutes >= 24 * 60 &&
+      (saved.play.excludedKidIds ?? []).length > excludedBeforeDebug
+    ) {
+      playSfx("./audio/kid_cry_soft.mp3", settingsRef.current);
+      setArrivalAlert(false);
+    }
     if (saved.play.stars <= 0) goTo("gameover", { ...saved, screen: "gameover" });
     else if (saved.play.dayComplete) startNight();
     return saved;
@@ -378,6 +401,7 @@ export default function App() {
           currentRoom: current.room,
           kids: current.play.kids,
           waitingKid: current.play.waitingKid,
+          excludedKidIds: current.play.excludedKidIds,
           activeScreen: screenRef.current,
           levelIlluminated: Date.now() < current.play.levelGlowUntil,
           nightPhase: nightPhaseRef.current,
@@ -547,10 +571,27 @@ export default function App() {
           onSettingsChange={setSettings}
           onBackToTitle={handleBackToTitle}
           onModalChange={setRoomModal}
-          onAcceptKid={() => commitPlay(acceptWaitingKid(gameRef.current.play))}
+          onAcceptKid={() => {
+            commitPlay(acceptWaitingKid(gameRef.current.play));
+            // Kid fades out in the Check-in Entrance (~0.9s), then appears at their fixed Living Room spot.
+            window.setTimeout(() => {
+              const latest = gameRef.current.play;
+              if (latest.kids.some((kid) => kid.settling)) commitPlay(settleAcceptedKids(latest));
+            }, 950);
+          }}
           onRejectKid={() => {
             setArrivalAlert(false);
+            if (gameRef.current.play.waitingKid) playSfx("./audio/kid_cry_soft.mp3", settingsRef.current);
             commitPlay(rejectWaitingKid(gameRef.current.play));
+          }}
+          onTravelToNeed={(kidId, room) => {
+            const current = gameRef.current;
+            commitPlay(moveKid(current.play, kidId, room), { room, x: 0.42, y: 0.86, facing: 1 });
+          }}
+          onReturnToLiving={() => {
+            const current = gameRef.current;
+            const kids = current.play.kids.map((kid) => (kid.room === "living" ? kid : { ...kid, room: "living" as const }));
+            commitPlay({ ...current.play, kids }, { room: "living", x: 0.42, y: 0.86, facing: 1 });
           }}
           onFulfillNeed={(kidId) => commitPlay(fulfillNeed(gameRef.current.play, kidId))}
         />

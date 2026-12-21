@@ -64,6 +64,52 @@ export const KID_LINES: Record<Personality, LineSet> = {
   },
 };
 
+
+/**
+ * Three preset friendly lines per personality for when a kid has NO active need.
+ * One is picked at random on each tap (never the same line twice in a row).
+ */
+export const KID_IDLE_LINES: Record<Personality, [string, string, string]> = {
+  happy: [
+    "Thank you so much, Aelia! I feel so happy here with you!",
+    "Today is such a lovely day! I can't stop smiling!",
+    "I love my new home! Want to see my favorite doll later?",
+  ],
+  shy: [
+    "Thank you for being so nice to me. I like it here.",
+    "Um... hi, Aelia. I'm glad you're here.",
+    "Maybe... we could sit together for a little while?",
+  ],
+  curious: [
+    "This place is full of interesting things! Thanks for showing me around, Aelia.",
+    "I wonder what's behind that door? There's so much to discover!",
+    "Did you know butterflies taste with their feet? I just learned that!",
+  ],
+  playful: [
+    "Whee! I'm having so much fun here. Thanks, Aelia!",
+    "Guess what? I can hop on one foot all the way across the room!",
+    "Knock, knock! Who's there? Just me, being silly!",
+  ],
+  calm: [
+    "Everything feels just right. Thank you for taking care of me, Aelia.",
+    "It's so peaceful here. I like listening to the quiet.",
+    "I'm happy just being here with you, Aelia.",
+  ],
+};
+
+const lastIdleIndex = new Map<string, number>();
+
+export function kidIdleLine(kid: Pick<KidProfile, "personality"> & { id?: string }): string {
+  const personality: Personality = kid.personality in KID_IDLE_LINES ? kid.personality : "happy";
+  const lines = KID_IDLE_LINES[personality];
+  const key = kid.id ?? personality;
+  const prev = lastIdleIndex.get(key);
+  const choices = [0, 1, 2].filter((i) => i !== prev);
+  const pick = choices[Math.floor(Math.random() * choices.length)];
+  lastIdleIndex.set(key, pick);
+  return lines[pick];
+}
+
 export type KidLineKind = NeedType | "none" | "asleep" | "thanks";
 
 export function kidLine(

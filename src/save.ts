@@ -59,6 +59,9 @@ function readPlay(value: unknown, stars: number, level: number): PlayState {
             character: kid.character ?? LUCY_PROFILE.character,
             likes: kid.likes ?? LUCY_PROFILE.likes,
             allergies: kid.allergies ?? LUCY_PROFILE.allergies,
+            // Older saves had no kid room: accepted kids live in the Living Room.
+            room: !kid.room || kid.room === "checkin" ? "living" : kid.room,
+            settling: false,
           }))
       : [],
     waitingKid:
@@ -74,6 +77,9 @@ function readPlay(value: unknown, stars: number, level: number): PlayState {
           }
         : null,
     letterDone: parsed.letterDone !== false,
+    excludedKidIds: Array.isArray(parsed.excludedKidIds)
+      ? parsed.excludedKidIds.filter((id): id is string => typeof id === "string")
+      : [],
   };
 }
 

@@ -27,6 +27,10 @@ export type KidState = KidProfile & {
   asleep: boolean;
   daytimeFailed: boolean;
   sleepFailed: boolean;
+  /** Room the kid is fixed in. Kids never follow Aelia. */
+  room: RoomId;
+  /** Accepted at check-in and still fading out there before appearing in the Living Room. */
+  settling?: boolean;
 };
 
 export type PlayState = {
@@ -43,6 +47,8 @@ export type PlayState = {
   dayComplete: boolean;
   letterDone: boolean;
   levelGlowUntil: number;
+  /** Kids rejected or missed at midnight; they never come back in this playthrough. */
+  excludedKidIds: string[];
 };
 
 export const DAY_START = 7 * 60;
@@ -79,6 +85,19 @@ export const NEED_ROOM: Partial<Record<NeedType, RoomId>> = {
   sleep: "bedroom",
 };
 
+/** Fixed Living Room spot (x, feet y) for each kid; index fallback for future kids. */
+export const LIVING_SPOTS: Record<string, number> = { lucy: 0.68 };
+export const CHECKIN_SPOT = 0.62;
+
+export function livingSpotX(kidId: string, index: number): number {
+  return LIVING_SPOTS[kidId] ?? Math.min(0.86, 0.58 + index * 0.1);
+}
+
+/** Fixed spot for a kid in a need-fulfillment room. */
+export function fulfillmentSpotX(index: number): number {
+  return Math.min(0.84, 0.64 + index * 0.08);
+}
+
 export const DAYTIME_NEEDS: NeedType[] = ["hungry", "play", "bathroom", "story"];
 
 /** Every newly accepted kid starts with this preset need. */
@@ -99,6 +118,7 @@ export function defaultPlay(): PlayState {
     dayComplete: false,
     letterDone: false,
     levelGlowUntil: 0,
+    excludedKidIds: [],
   };
 }
 
@@ -132,6 +152,7 @@ function scheduleNeed(kid: KidState, minutes: number): KidState {
 export function spawnArrival(play: PlayState): PlayState {
   if (play.waitingKid || play.kids.length >= KID_CAP || play.arrivalResolvedToday) return play;
   if (play.kids.some((kid) => kid.id === LUCY_PROFILE.id)) return play;
+  if ((play.excludedKidIds ?? []).includes(LUCY_PROFILE.id)) return play;
   return { ...play, waitingKid: LUCY_PROFILE, nextKidIndex: 1 };
 }
 
@@ -148,6 +169,9 @@ export function acceptWaitingKid(play: PlayState): PlayState {
     asleep: false,
     daytimeFailed: false,
     sleepFailed: false,
+    // Stays in the Check-in Entrance while fading out; then moves to the Living Room.
+    room: "checkin",
+    settling: true,
   };
   return {
     ...play,
@@ -157,16 +181,42 @@ export function acceptWaitingKid(play: PlayState): PlayState {
   };
 }
 
+/** Finish the accept fade: the accepted kid appears at their fixed Living Room spot. */
+export function settleAcceptedKids(play: PlayState): PlayState {
+  if (!play.kids.some((kid) => kid.settling)) return play;
+  return {
+    ...play,
+    kids: play.kids.map((kid) => (kid.settling ? { ...kid, settling: false, room: "living" as RoomId } : kid)),
+  };
+}
+
+/** Reject, or midnight expiry: the waiting kid leaves and never returns in this playthrough. */
 export function rejectWaitingKid(play: PlayState): PlayState {
   if (!play.waitingKid) return play;
-  return { ...play, waitingKid: null, arrivalResolvedToday: true };
+  const excluded = play.excludedKidIds ?? [];
+  const id = play.waitingKid.id;
+  return {
+    ...play,
+    waitingKid: null,
+    arrivalResolvedToday: true,
+    excludedKidIds: excluded.includes(id) ? excluded : [...excluded, id],
+  };
+}
+
+export const expireWaitingKid = rejectWaitingKid;
+
+/** Move an accepted kid to a room (need travel / return to Living Room). */
+export function moveKid(play: PlayState, kidId: string, room: RoomId): PlayState {
+  return { ...play, kids: play.kids.map((kid) => (kid.id === kidId ? { ...kid, room } : kid)) };
 }
 
 export function fulfillNeed(play: PlayState, kidId: string): PlayState {
   const kids = play.kids.map((kid) => {
     if (kid.id !== kidId || !kid.need) return kid;
-    if (kid.need === "sleep") return { ...kid, need: null, asleep: true, sleepFailed: false };
-    return scheduleNeed({ ...kid, daytimeFailed: false }, play.minutes);
+    // Every need fulfilled via Help sends the kid back to their fixed Living Room spot.
+    // Sleep keeps asleep=true so the 11 PM bedtime check still counts it as done.
+    if (kid.need === "sleep") return { ...kid, need: null, asleep: true, sleepFailed: false, room: "living" as RoomId };
+    return scheduleNeed({ ...kid, daytimeFailed: false, room: "living" as RoomId }, play.minutes);
   });
   const fulfilled = play.kids.some((kid) => kid.id === kidId && kid.need);
   return {
@@ -234,7 +284,11 @@ export function advancePlay(play: PlayState, deltaMinutes: number): PlayState {
   next = maybeNeeds(next);
   if (next.minutes >= NINE_PM) next = evaluateNine(next);
   if (next.minutes >= ELEVEN_PM) next = evaluateEleven(next);
-  if (next.minutes >= MIDNIGHT) next = { ...next, minutes: MIDNIGHT, dayComplete: true };
+  if (next.minutes >= MIDNIGHT) {
+    next = { ...next, minutes: MIDNIGHT, dayComplete: true };
+    // Neither accepted nor rejected by midnight: same outcome as Reject.
+    if (next.waitingKid) next = expireWaitingKid(next);
+  }
   return next;
 }
 
@@ -253,7 +307,11 @@ export function beginNextDay(play: PlayState): PlayState {
     day,
     minutes: DAY_START,
     level: day,
-    kids: play.kids.map((kid) => scheduleNeed({ ...kid, daytimeFailed: false, sleepFailed: false }, DAY_START)),
+    kids: play.kids.map((kid) => ({
+      ...scheduleNeed({ ...kid, daytimeFailed: false, sleepFailed: false }, DAY_START),
+      room: "living" as RoomId,
+      settling: false,
+    })),
     waitingKid: null,
     arrivalResolvedToday: false,
     ninePmDone: false,
