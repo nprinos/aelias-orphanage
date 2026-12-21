@@ -35,7 +35,7 @@ export default function OrphanageMap({ room, arrivalWaiting = false, onClose, on
       >
         <div className="map-inner">
           <div className="map-art">
-            <img src="/map/map_expanded_bg.png" alt="" draggable={false} />
+            <img src="./map/map_expanded_bg.png" alt="" draggable={false} />
             {ROOMS.map((item) => (
               <button
                 key={item.id}
@@ -46,7 +46,7 @@ export default function OrphanageMap({ room, arrivalWaiting = false, onClose, on
               >
                 {arrivalWaiting && item.id === "checkin" ? "✦ Check-in · New Kid!" : item.label}
                 {item.id === room ? (
-                  <img className="map-pin" src="/map/pink_pin.png" alt="" draggable={false} />
+                  <img className="map-pin" src="./map/pink_pin.png" alt="" draggable={false} />
                 ) : null}
               </button>
             ))}

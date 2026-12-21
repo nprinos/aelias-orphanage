@@ -26,7 +26,7 @@ export default function LetterScreen({ onStart }: LetterScreenProps) {
     <div className="story-screen letter-screen">
       <div className="letter-stage" ref={stageRef}>
         <div className="letter-artwrap">
-          <img src="/assets/v4/images/letter_3.jpg" alt="" draggable={false} />
+          <img src="./assets/v4/images/letter_3.jpg" alt="" draggable={false} />
           <div className="letter-txt">
             <p className="sal">Dear Aelia,</p>
             <p className="body">

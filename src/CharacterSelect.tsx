@@ -61,7 +61,7 @@ export default function CharacterSelect({
   return (
     <div className="character-screen">
       <div className="character-stage">
-        <img className="character-bg" src="/avatar/bg_bedroom.jpg" alt="" draggable={false} />
+        <img className="character-bg" src="./avatar/bg_bedroom.jpg" alt="" draggable={false} />
         <div className="character-shadow" aria-hidden="true" />
         {CHARACTER_IDS.map((id) => (
           <img

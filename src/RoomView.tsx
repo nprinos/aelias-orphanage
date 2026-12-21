@@ -330,12 +330,12 @@ export default function RoomView({
 
   return (
     <div className="room-screen" ref={stageRef} onPointerDown={walkToPointer}>
-      <img className="room-bg" src={sleeping && shownRoom === "bedroom" ? "/assets/v4/images/lucy_sleep_3.jpg" : roomSrc(shownRoom)} alt="" draggable={false} />
+      <img className="room-bg" src={sleeping && shownRoom === "bedroom" ? "./assets/v4/images/lucy_sleep_3.jpg" : roomSrc(shownRoom)} alt="" draggable={false} />
       {fadingRoom ? (
         <img
           key={fadeToken}
           className="room-bg room-bg-fade"
-          src={fadingRoom === "bedroom" && kids.some((kid) => kid.asleep) ? "/assets/v4/images/lucy_sleep_3.jpg" : roomSrc(fadingRoom)}
+          src={fadingRoom === "bedroom" && kids.some((kid) => kid.asleep) ? "./assets/v4/images/lucy_sleep_3.jpg" : roomSrc(fadingRoom)}
           alt=""
           draggable={false}
           onAnimationEnd={() => setFadingRoom(null)}
@@ -366,7 +366,7 @@ export default function RoomView({
             onClick={() => talkToKid(kid)}
           >
             {kid.need ? <NeedBubble need={kid.need} /> : null}
-            <img src="/assets/v4/images/lucy_opt3_transparent.png" alt="" draggable={false} />
+            <img src="./assets/v4/images/lucy_opt3_transparent.png" alt="" draggable={false} />
           </button>
         );
       })}
@@ -411,7 +411,7 @@ export default function RoomView({
         onPointerDown={(event) => event.stopPropagation()}
         onClick={() => setMapOpen(true)}
       >
-        <img src="/map/map_icon_opt2.png" alt="" draggable={false} />
+        <img src="./map/map_icon_opt2.png" alt="" draggable={false} />
         {arrivalAlert ? (
           <span className="map-notes" aria-hidden="true">
             <span>♪</span>

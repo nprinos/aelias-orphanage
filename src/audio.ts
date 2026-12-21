@@ -1,7 +1,7 @@
 import type { SettingsState } from "./types";
 
 const LOOP_PAD = 0.03;
-const TRACK_URL = "/audio/morning-theme.mp3";
+const TRACK_URL = "./audio/morning-theme.mp3";
 
 let settings: SettingsState = { soundOn: true, volume: 0.7 };
 let context: AudioContext | null = null;

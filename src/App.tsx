@@ -195,11 +195,11 @@ export default function App() {
     if (screenRef.current !== "room" || nightStartedRef.current || fadingRef.current) return;
     nightStartedRef.current = true;
     setNightPhase("owl");
-    playSfx("/assets/v4/audio/owl_hoot.mp3", settingsRef.current);
+    playSfx("./assets/v4/audio/owl_hoot.mp3", settingsRef.current);
     goToRef.current("night", { ...current, screen: "night" });
     window.setTimeout(() => {
       setNightPhase("rooster");
-      playSfx("/assets/v4/audio/rooster_crow.mp3", settingsRef.current);
+      playSfx("./assets/v4/audio/rooster_crow.mp3", settingsRef.current);
     }, 2500);
     window.setTimeout(() => {
       const latest = gameRef.current;
@@ -332,7 +332,7 @@ export default function App() {
           writeSave({ ...updated, characterId: updated.characterId });
         }
         if (!hadWaiting && nextPlay.waitingKid) {
-          playSfx("/assets/v4/audio/bell_ding.mp3", settingsRef.current);
+          playSfx("./assets/v4/audio/bell_ding.mp3", settingsRef.current);
           setArrivalAlert(true);
         }
         if (nextPlay.stars < beforeStars) {
@@ -390,7 +390,7 @@ export default function App() {
         const current = gameRef.current.play;
         const next = spawnArrival({ ...current, arrivalResolvedToday: false });
         if (next.waitingKid && !current.waitingKid) {
-          playSfx("/assets/v4/audio/bell_ding.mp3", settingsRef.current);
+          playSfx("./assets/v4/audio/bell_ding.mp3", settingsRef.current);
           setArrivalAlert(true);
         }
         applyDebugPlay(next);

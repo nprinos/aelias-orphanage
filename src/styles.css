@@ -1,12 +1,12 @@
 @font-face {
   font-family: "Bubblegum Sans";
-  src: url("/font/BubblegumSans-Regular.ttf") format("truetype");
+  src: url("../font/BubblegumSans-Regular.ttf") format("truetype");
   font-display: swap;
 }
 
 @font-face {
   font-family: "Patrick Hand";
-  src: url("/font/PatrickHand-Regular.woff2") format("woff2");
+  src: url("../font/PatrickHand-Regular.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -14,7 +14,7 @@
 
 @font-face {
   font-family: "Caveat";
-  src: url("/font/Caveat-Bold.woff2") format("woff2");
+  src: url("../font/Caveat-Bold.woff2") format("woff2");
   font-weight: 700;
   font-style: normal;
   font-display: swap;

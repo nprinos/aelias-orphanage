@@ -41,14 +41,14 @@ export const DEFAULT_SETTINGS: SettingsState = {
 
 export function characterSrc(id: number): string {
   const safe = Math.min(CHARACTER_COUNT, Math.max(1, id));
-  return `/chars/char_${String(safe).padStart(2, "0")}.png`;
+  return `./chars/char_${String(safe).padStart(2, "0")}.png`;
 }
 
 export function portraitSrc(id: number): string {
   const safe = Math.min(CHARACTER_COUNT, Math.max(1, id));
-  return `/chars/portrait_${String(safe).padStart(2, "0")}.png`;
+  return `./chars/portrait_${String(safe).padStart(2, "0")}.png`;
 }
 
 export function roomSrc(room: RoomId): string {
-  return `/rooms/${room}.png`;
+  return `./rooms/${room}.png`;
 }

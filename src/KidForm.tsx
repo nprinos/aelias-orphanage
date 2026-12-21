@@ -25,9 +25,9 @@ export default function KidForm({ kid, onAccept, onReject }: KidFormProps) {
     <div className="modal-backdrop kid-form-backdrop" onPointerDown={(event) => event.stopPropagation()}>
       <div className="kid-form" role="dialog" aria-modal="true" aria-label={`${kid.name} arrival form`}>
         <div className="kid-form-art">
-          <img src="/assets/v4/images/form_3.jpg" alt="" draggable={false} />
+          <img src="./assets/v4/images/form_3.jpg" alt="" draggable={false} />
           <div className="kid-form-portrait">
-            <img src="/assets/v4/images/lucy_opt3_transparent.png" alt="" draggable={false} />
+            <img src="./assets/v4/images/lucy_opt3_transparent.png" alt="" draggable={false} />
           </div>
           {STRIPS.map((strip) => (
             <div

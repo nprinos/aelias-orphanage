@@ -44,7 +44,7 @@ export default function TitleScreen({
   return (
     <div className="title-screen">
       <div className="title-bg-static">
-        <img src="/title/title_norays.png" alt="" draggable={false} />
+        <img src="./title/title_norays.png" alt="" draggable={false} />
       </div>
       <div className="title-rays" aria-hidden="true">
         <span className="shaft-glow" />
