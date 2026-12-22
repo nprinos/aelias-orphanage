@@ -698,6 +698,15 @@ img {
   to { opacity: 0; }
 }
 
+/* Full-stage positioning layer for Aelia: translated by the walk position (composited, no layout per frame). */
+.room-walker-anchor {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  will-change: transform;
+}
+
 .room-walker {
   position: absolute;
   z-index: 3;

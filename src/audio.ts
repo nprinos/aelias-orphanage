@@ -42,6 +42,7 @@ const registry: MusicRegistry = ((window as typeof window & { __aeliaMusicRegist
 });
 let pianoMuted = false; // true while on (or fading into) Game Over
 let fallbackFadeTimer: number | null = null;
+let fallbackFadeUsesRaf = false;
 // Bumped whenever the fallback elements are stopped. A fallback play() that was still pending
 // (iPad Safari can defer it until the next tap) and resolves later must not start playing.
 let fallbackEpoch = 0;
@@ -222,6 +223,13 @@ async function startFallback(): Promise<void> {
   }
 }
 
+function stopFallbackFade(): void {
+  if (fallbackFadeTimer === null) return;
+  if (fallbackFadeUsesRaf) window.cancelAnimationFrame(fallbackFadeTimer);
+  else window.clearTimeout(fallbackFadeTimer);
+  fallbackFadeTimer = null;
+}
+
 function rampPiano(to: number, seconds: number): void {
   if (pianoGain && context) {
     const g = pianoGain.gain;
@@ -231,21 +239,30 @@ function rampPiano(to: number, seconds: number): void {
     g.linearRampToValueAtTime(to, now + seconds);
   }
   if (pianoFallback) {
-    if (fallbackFadeTimer !== null) window.clearInterval(fallbackFadeTimer);
+    stopFallbackFade();
     const start = pianoFallback.volume;
     const target = targetGain() * to;
     const t0 = performance.now();
-    fallbackFadeTimer = window.setInterval(() => {
+    // Frame-synced (60 FPS) volume ramp instead of a 50 ms (20 Hz) interval, with the same linear curve and duration.
+    const step = () => {
+      fallbackFadeTimer = null;
       if (!pianoFallback) return;
       const k = Math.min(1, (performance.now() - t0) / (seconds * 1000));
       const v = start + (target - start) * k;
       pianoFallback.volume = Math.max(0, Math.min(1, v));
       pianoFallback.muted = pianoFallback.volume <= 0;
-      if (k >= 1 && fallbackFadeTimer !== null) {
-        window.clearInterval(fallbackFadeTimer);
-        fallbackFadeTimer = null;
+      if (k < 1) scheduleFallbackFadeStep();
+    };
+    const scheduleFallbackFadeStep = () => {
+      if (typeof window.requestAnimationFrame === "function") {
+        fallbackFadeUsesRaf = true;
+        fallbackFadeTimer = window.requestAnimationFrame(step);
+      } else {
+        fallbackFadeUsesRaf = false;
+        fallbackFadeTimer = window.setTimeout(step, 16);
       }
-    }, 50);
+    };
+    scheduleFallbackFadeStep();
   }
 }
 

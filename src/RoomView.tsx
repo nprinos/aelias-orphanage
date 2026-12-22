@@ -504,15 +504,23 @@ export default function RoomView({
       ) : null}
       {sleeping ? <div className="sleep-wash" aria-hidden="true" /> : null}
       {sparkleToken ? <HelpSparkles key={sparkleToken} /> : null}
+      {/* Position via a full-stage anchor moved with a GPU-composited transform (percentages of the stage),
+          instead of per-frame left/top layout, so walking renders smoothly at the display's 60 FPS. */}
       <div
-        className={`room-walker ${walking ? "is-walking" : ""} ${room === "bedroom" ? "is-bedroom" : ""}`}
-        style={{
-          left: `${renderPose.x * 100}%`,
-          top: `${renderPose.y * 100}%`,
-          transform: `translate(-50%, -100%) scaleX(${renderPose.facing})`,
-        }}
+        className="room-walker-anchor"
+        style={{ transform: `translate3d(${renderPose.x * 100}%, ${renderPose.y * 100}%, 0)` }}
+        aria-hidden="true"
       >
-        <img src={characterSrc(characterId)} alt="" draggable={false} />
+        <div
+          className={`room-walker ${walking ? "is-walking" : ""} ${room === "bedroom" ? "is-bedroom" : ""}`}
+          style={{
+            left: 0,
+            top: 0,
+            transform: `translate(-50%, -100%) scaleX(${renderPose.facing})`,
+          }}
+        >
+          <img src={characterSrc(characterId)} alt="" draggable={false} />
+        </div>
       </div>
 
       {visibleKids.map((kid, index) => {
