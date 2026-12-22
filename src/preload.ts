@@ -1,4 +1,5 @@
 import { ROOMS } from "./rooms";
+import { afternoonSrc, nightSrc } from "./roomLighting";
 import { CHARACTER_COUNT, characterSrc, portraitSrc, roomSrc } from "./types";
 
 let preloadPromise: Promise<void> | null = null;
@@ -31,6 +32,9 @@ export function preloadGameArt(): Promise<void> {
       ...Array.from({ length: CHARACTER_COUNT }, (_, index) => characterSrc(index + 1)),
       ...Array.from({ length: CHARACTER_COUNT }, (_, index) => portraitSrc(index + 1)),
       ...ROOMS.map((room) => roomSrc(room.id)),
+      // Option 2 Afternoon + Night lighting for every room, decoded before play so the clock fades never pop.
+      ...ROOMS.map((room) => afternoonSrc(room.id)),
+      ...ROOMS.map((room) => nightSrc(room.id)),
     ];
     preloadPromise = Promise.all(sources.map((src) => loadImage(src))).then(() => undefined);
   }

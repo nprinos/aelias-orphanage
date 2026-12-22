@@ -688,9 +688,22 @@ img {
   display: block;
 }
 
+.room-bg-stack {
+  position: absolute;
+  inset: 0;
+}
+
 .room-bg-fade {
   z-index: 2;
   animation: room-fade 500ms ease-in-out forwards;
+}
+
+/* Clock-driven Afternoon / Night lighting layers (opacity only, composited on the GPU). */
+.room-light {
+  pointer-events: none;
+  will-change: opacity;
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 
 @keyframes room-fade {

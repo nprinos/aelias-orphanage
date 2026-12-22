@@ -20,6 +20,7 @@ import {
 import { kidIdleLine, kidLine } from "./kidDialogue";
 import { playKidLaugh, playSfx } from "./sfx";
 import { characterSrc, roomSrc, type RoomId, type SettingsState } from "./types";
+import { afternoonSrc, nightSrc, roomLightingAt, type RoomLighting } from "./roomLighting";
 import { WalkArea, zoneFor, type Pt } from "./walkable";
 import {
   ANCHOR_FX,
@@ -44,6 +45,61 @@ type Pose = {
   y: number;
   facing: 1 | -1;
 };
+
+
+const SLEEP_BEDROOM_SRC = "./assets/v4/images/lucy_sleep_3.jpg";
+
+/**
+ * Room background with clock-driven lighting: the Day art underneath, the Option 2 Afternoon art
+ * faded in by opacity from 5 to 6 PM, and the Option 2 Night art faded in by opacity from 8 to 9 PM.
+ * Opacity only (GPU-composited), re-rendered every animation frame with the fractional game clock,
+ * so the one-game-hour fades are smooth at 60 FPS and a room switch mid-fade shows the exact current blend.
+ * The bedroom sleep artwork (shown while kids sleep) keeps its existing look and gets no lighting layers.
+ */
+function RoomBackdrop({
+  room,
+  sleepArt,
+  lighting,
+  className,
+  animKey,
+  onAnimationEnd,
+}: {
+  room: RoomId;
+  sleepArt: boolean;
+  lighting: RoomLighting;
+  className?: string;
+  animKey?: number;
+  onAnimationEnd?: () => void;
+}) {
+  return (
+    <div
+      key={animKey}
+      className={"room-bg-stack" + (className ? " " + className : "")}
+      data-room={room}
+      onAnimationEnd={onAnimationEnd}
+    >
+      <img className="room-bg" src={sleepArt ? SLEEP_BEDROOM_SRC : roomSrc(room)} alt="" draggable={false} />
+      {sleepArt ? null : (
+        <>
+          <img
+            className="room-bg room-light room-light-afternoon"
+            src={afternoonSrc(room)}
+            style={{ opacity: lighting.afternoon }}
+            alt=""
+            draggable={false}
+          />
+          <img
+            className="room-bg room-light room-light-night"
+            src={nightSrc(room)}
+            style={{ opacity: lighting.night }}
+            alt=""
+            draggable={false}
+          />
+        </>
+      )}
+    </div>
+  );
+}
 
 type RoomViewProps = {
   room: RoomId;
@@ -591,17 +647,22 @@ export default function RoomView({
   };
 
   const sleeping = room === "bedroom" && kids.some((kid) => kid.asleep && kid.room === "bedroom");
+  const lighting = roomLightingAt(minutes);
 
   return (
     <div className="room-screen" ref={stageRef} onPointerDown={walkToPointer}>
-      <img className="room-bg" src={sleeping && shownRoom === "bedroom" ? "./assets/v4/images/lucy_sleep_3.jpg" : roomSrc(shownRoom)} alt="" draggable={false} />
+      <RoomBackdrop
+        room={shownRoom}
+        sleepArt={sleeping && shownRoom === "bedroom"}
+        lighting={lighting}
+      />
       {fadingRoom ? (
-        <img
-          key={fadeToken}
-          className="room-bg room-bg-fade"
-          src={fadingRoom === "bedroom" && kids.some((kid) => kid.asleep) ? "./assets/v4/images/lucy_sleep_3.jpg" : roomSrc(fadingRoom)}
-          alt=""
-          draggable={false}
+        <RoomBackdrop
+          room={fadingRoom}
+          sleepArt={fadingRoom === "bedroom" && kids.some((kid) => kid.asleep)}
+          lighting={lighting}
+          className="room-bg-fade"
+          animKey={fadeToken}
           onAnimationEnd={() => setFadingRoom(null)}
         />
       ) : null}
