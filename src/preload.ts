@@ -28,13 +28,13 @@ export function preloadGameArt(): Promise<void> {
       "./assets/v4/images/day10_congrats.jpg",
       "./assets/v4/images/lucy_opt3_transparent.png",
       "./assets/v4/images/lucy_sleep_3.jpg",
-      "./assets/v4/images/night_owl.jpg",
-      "./assets/v4/images/sunrise_rooster.jpg",
       ...Array.from({ length: CHARACTER_COUNT }, (_, index) => characterSrc(index + 1)),
       ...Array.from({ length: CHARACTER_COUNT }, (_, index) => portraitSrc(index + 1)),
       ...ROOMS.map((room) => roomSrc(room.id)),
     ];
     preloadPromise = Promise.all(sources.map((src) => loadImage(src))).then(() => undefined);
   }
+  // Warm the browser cache with the midnight-to-morning video (~10 MB) so it starts on its first frame.
+  void fetch("./video/midnight_transition.mp4").catch(() => undefined);
   return preloadPromise;
 }

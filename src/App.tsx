@@ -3,10 +3,19 @@ import CharacterSelect from "./CharacterSelect";
 import CongratsScreen from "./CongratsScreen";
 import GameOverScreen from "./GameOverScreen";
 import LetterScreen from "./LetterScreen";
-import NightTransition from "./NightTransition";
+import NightTransition, { MIDNIGHT_VIDEO_MS } from "./NightTransition";
 import RoomView from "./RoomView";
 import TitleScreen from "./TitleScreen";
-import { configureAudio, fadeOutPianoForGameOver, isAudioPlaying, restorePiano, tryStartAudio, unlockAudioFromGesture, unlockSfx } from "./audio";
+import {
+  configureAudio,
+  fadeOutPianoForGameOver,
+  isAudioPlaying,
+  releaseBackgroundMusicAfterNightVideo,
+  restorePiano,
+  tryStartAudio,
+  unlockAudioFromGesture,
+  unlockSfx,
+} from "./audio";
 import {
   acceptWaitingKid,
   advancePlay,
@@ -46,8 +55,6 @@ const GAMEOVER_FADE_MS = 1700;
 /** Sound effects decoded ahead of time so timer-driven sounds (doorbell) play on iPad Safari. */
 const SFX_SOURCES = [
   "./assets/v4/audio/bell_ding.mp3",
-  "./assets/v4/audio/owl_hoot.mp3",
-  "./assets/v4/audio/rooster_crow.mp3",
   "./audio/kid_cry_girl.mp3",
   "./audio/kid_cry_boy.mp3",
   "./audio/wind_chimes.mp3",
@@ -88,7 +95,7 @@ export default function App() {
   const [leaving, setLeaving] = useState<Screen | null>(null);
   const [slowFade, setSlowFade] = useState(false);
   const [roomModal, setRoomModal] = useState(false);
-  const [nightPhase, setNightPhase] = useState<"owl" | "rooster" | "none">("none");
+  const [nightPhase, setNightPhase] = useState<"video" | "none">("none");
   const [pendingLevelGlow, setPendingLevelGlow] = useState(false);
   const [starFlash, setStarFlash] = useState(false);
   const [arrivalAlert, setArrivalAlert] = useState(false);
@@ -223,42 +230,59 @@ export default function App() {
   };
   goToRef.current = goTo;
 
+  const nightTimersRef = useRef<number[]>([]);
+  const nightDoneRef = useRef(false);
+
+  const clearNightTimers = () => {
+    nightTimersRef.current.forEach((id) => window.clearTimeout(id));
+    nightTimersRef.current = [];
+  };
+
+  /** Midnight video finished (or the safety timeout fired): morning begins, next day starts. */
+  const finishNight = useCallback(() => {
+    if (!nightStartedRef.current || nightDoneRef.current) return;
+    nightDoneRef.current = true;
+    clearNightTimers();
+    releaseBackgroundMusicAfterNightVideo();
+    const latest = gameRef.current;
+    if (latest.play.day >= 10) {
+      nightStartedRef.current = false;
+      goToRef.current("congrats", { ...latest, screen: "congrats" });
+      return;
+    }
+    nightStartedRef.current = false;
+    const nextPlay = beginNextDay(latest.play);
+    const saved = writeSave({
+      ...latest,
+      characterId: latest.characterId,
+      screen: "room",
+      room: "living",
+      x: 0.42,
+      y: 0.86,
+      level: nextPlay.level,
+      stars: nextPlay.stars,
+      play: nextPlay,
+    });
+    setGame(saved);
+    setPendingLevelGlow(true);
+    goToRef.current("room", saved);
+  }, []);
+
   const startNight = useCallback(() => {
     const current = gameRef.current;
     if (screenRef.current !== "room" || nightStartedRef.current || fadingRef.current) return;
     nightStartedRef.current = true;
-    setNightPhase("owl");
-    playSfx("./assets/v4/audio/owl_hoot.mp3", settingsRef.current);
+    nightDoneRef.current = false;
+    clearNightTimers();
+    setNightPhase("video");
     goToRef.current("night", { ...current, screen: "night" });
-    window.setTimeout(() => {
-      setNightPhase("rooster");
-      playSfx("./assets/v4/audio/rooster_crow.mp3", settingsRef.current);
-    }, 2500);
-    window.setTimeout(() => {
-      const latest = gameRef.current;
-      if (latest.play.day >= 10) {
-        nightStartedRef.current = false;
-        goToRef.current("congrats", { ...latest, screen: "congrats" });
-        return;
-      }
-      nightStartedRef.current = false;
-      const nextPlay = beginNextDay(latest.play);
-      const saved = writeSave({
-        ...latest,
-        characterId: latest.characterId,
-        screen: "room",
-        room: "living",
-        x: 0.42,
-        y: 0.86,
-        level: nextPlay.level,
-        stars: nextPlay.stars,
-        play: nextPlay,
-      });
-      setGame(saved);
-      setPendingLevelGlow(true);
-      goToRef.current("room", saved);
-    }, 5000);
-  }, []);
+    // Safety net: if the video never starts or stalls, still silence nothing extra and move on to morning.
+    nightTimersRef.current.push(
+      window.setTimeout(() => {
+        finishNight();
+      }, MIDNIGHT_VIDEO_MS + 4000),
+    );
+  }, [finishNight]);
 
   useEffect(() => {
     if (nightPhase === "none") return;
@@ -676,7 +700,11 @@ export default function App() {
       </div>
       {nightPhase !== "none" ? (
         <div className={layer("night", screen === "night" || leaving === "night", false)}>
-          <NightTransition phase={nightPhase === "rooster" ? "rooster" : "owl"} />
+          <NightTransition
+            muted={!settings.soundOn || settings.volume <= 0}
+            volume={settings.volume}
+            onFinished={finishNight}
+          />
         </div>
       ) : null}
       {titleMounted ? (

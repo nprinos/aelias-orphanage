@@ -1870,3 +1870,14 @@ img {
   filter: drop-shadow(0 8px 6px rgba(70, 40, 20, 0.22));
   pointer-events: none;
 }
+
+/* Midnight-to-morning Option 2 video: fills the 4:3 stage (cover-cropped like the room art). */
+.night-screen { background: #0b1533; }
+.night-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}

@@ -41,6 +41,9 @@ const registry: MusicRegistry = ((window as typeof window & { __aeliaMusicRegist
   fallbackBirdsStarted: 0,
 });
 let pianoMuted = false; // true while on (or fading into) Game Over
+// True while the midnight-to-morning video plays: it carries its own piano/birds soundtrack,
+// so both game music stems are held silent to avoid a doubled piano (echo).
+let nightVideoHold = false;
 let fallbackFadeTimer: number | null = null;
 let fallbackFadeUsesRaf = false;
 // Bumped whenever the fallback elements are stopped. A fallback play() that was still pending
@@ -61,12 +64,12 @@ function applyGain(): void {
     masterGain.gain.setTargetAtTime(level, context.currentTime, 0.01);
   }
   if (pianoFallback) {
-    pianoFallback.volume = level * pianoLevel();
-    pianoFallback.muted = level * pianoLevel() <= 0;
+    pianoFallback.volume = nightVideoHold ? 0 : level * pianoLevel();
+    pianoFallback.muted = nightVideoHold || level * pianoLevel() <= 0;
   }
   if (birdsFallback) {
-    birdsFallback.volume = level;
-    birdsFallback.muted = level <= 0;
+    birdsFallback.volume = nightVideoHold ? 0 : level;
+    birdsFallback.muted = nightVideoHold || level <= 0;
   }
 }
 
@@ -236,12 +239,12 @@ function rampPiano(to: number, seconds: number): void {
     const now = context.currentTime;
     g.cancelScheduledValues(now);
     g.setValueAtTime(g.value, now);
-    g.linearRampToValueAtTime(to, now + seconds);
+    g.linearRampToValueAtTime(nightVideoHold ? 0 : to, now + seconds);
   }
   if (pianoFallback) {
     stopFallbackFade();
     const start = pianoFallback.volume;
-    const target = targetGain() * to;
+    const target = nightVideoHold ? 0 : targetGain() * to;
     const t0 = performance.now();
     // Frame-synced (60 FPS) volume ramp instead of a 50 ms (20 Hz) interval, with the same linear curve and duration.
     const step = () => {
@@ -264,6 +267,89 @@ function rampPiano(to: number, seconds: number): void {
     };
     scheduleFallbackFadeStep();
   }
+}
+
+function setStemGain(node: GainNode | null, value: number, seconds: number): void {
+  if (!node || !context) return;
+  const g = node.gain;
+  const now = context.currentTime;
+  g.cancelScheduledValues(now);
+  g.setValueAtTime(g.value, now);
+  if (seconds <= 0) g.setValueAtTime(value, now);
+  else g.linearRampToValueAtTime(value, now + seconds);
+}
+
+/**
+ * Midnight video started playing: silence the game's piano AND birds stems right away (the video
+ * soundtrack already contains the piano + birds fade-out). The loops keep running silently, so they
+ * resume in sync afterwards.
+ */
+export function holdBackgroundMusicForNightVideo(): void {
+  if (nightVideoHold) return;
+  nightVideoHold = true;
+  stopFallbackFade();
+  setStemGain(pianoGain, 0, 0);
+  setStemGain(birdsGain, 0, 0);
+  applyGain();
+  logMusic("night-video-music-hold");
+}
+
+/**
+ * Midnight video finished and morning begins: bring the game music back (piano at its normal level
+ * unless Game Over muted it, birds at normal level) with a short 0.4 s fade so there is no jump.
+ * The master gain still follows the Sound toggle and Volume slider.
+ */
+export function releaseBackgroundMusicAfterNightVideo(): void {
+  stopNightVideoSoundtrackFallback();
+  if (!nightVideoHold) return;
+  nightVideoHold = false;
+  setStemGain(pianoGain, pianoLevel(), 0.4);
+  setStemGain(birdsGain, 1, 0.4);
+  applyGain();
+  logMusic("night-video-music-release");
+}
+
+// Fallback only: if the browser refused to play the video with sound, play the video's own soundtrack
+// through the unlocked Web Audio context, aligned to the video clock.
+let nightSoundtrackBuffer: AudioBuffer | null = null;
+let nightSoundtrackSource: AudioBufferSourceNode | null = null;
+
+export async function playNightVideoSoundtrackFallback(src: string, volume: number, offsetS = 0): Promise<void> {
+  try {
+    const ctx = ensureContext();
+    if (!nightSoundtrackBuffer) {
+      const response = await fetch(src);
+      if (!response.ok) return;
+      nightSoundtrackBuffer = await ctx.decodeAudioData((await response.arrayBuffer()).slice(0));
+    }
+    if (!nightVideoHold || nightSoundtrackSource) return;
+    const node = ctx.createBufferSource();
+    node.buffer = nightSoundtrackBuffer;
+    const g = ctx.createGain();
+    g.gain.value = Math.max(0, Math.min(1, volume));
+    node.connect(g);
+    g.connect(ctx.destination);
+    node.start(0, Math.max(0, offsetS));
+    nightSoundtrackSource = node;
+    logMusic("night-video-soundtrack-fallback");
+  } catch {
+    /* ignore */
+  }
+}
+
+export function stopNightVideoSoundtrackFallback(): void {
+  if (!nightSoundtrackSource) return;
+  try {
+    nightSoundtrackSource.stop();
+  } catch {
+    /* ignore */
+  }
+  try {
+    nightSoundtrackSource.disconnect();
+  } catch {
+    /* ignore */
+  }
+  nightSoundtrackSource = null;
 }
 
 /** Game Over appeared: fade only the piano stem to 0 over 5 s; birds keep their normal level. */
@@ -302,6 +388,7 @@ function installDebug(): void {
     birdsGain: birdsGain ? +birdsGain.gain.value.toFixed(4) : null,
     masterGain: masterGain ? +masterGain.gain.value.toFixed(4) : null,
     pianoMuted,
+    nightVideoHold,
     usingFallback,
     playing: isAudioPlaying(),
     pianoTime: context && pianoSource ? +(context.currentTime).toFixed(3) : null,
