@@ -1840,3 +1840,33 @@ img {
 .characters-layer.slow-fade-out.is-leaving {
   transition: opacity 1700ms ease-in-out;
 }
+
+/* 60 FPS 4-direction walking sprites (sprite sheets in public/chars/walk). */
+.room-walker > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.room-walk-anchor {
+  position: absolute;
+  left: 50%;
+  pointer-events: none;
+}
+.room-walk-sprite {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: 50% 96.2%; /* ground line y=584 inside the 528 px cell */
+  animation: lucy-breathe 3.2s ease-in-out infinite;
+}
+.room-walker.is-walking .room-walk-sprite {
+  animation: none;
+}
+.room-walk-layer {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  background-size: 600% 600%;
+  filter: drop-shadow(0 8px 6px rgba(70, 40, 20, 0.22));
+  pointer-events: none;
+}
