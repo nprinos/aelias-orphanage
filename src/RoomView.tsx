@@ -20,6 +20,7 @@ import {
 import { kidIdleLine, kidLine } from "./kidDialogue";
 import { playKidLaugh, playSfx } from "./sfx";
 import { characterSrc, roomSrc, type RoomId, type SettingsState } from "./types";
+import { WalkArea, zoneFor, type Pt } from "./walkable";
 
 type Pose = {
   x: number;
@@ -54,13 +55,7 @@ type RoomViewProps = {
   onTravelToNeed: (kidId: string, room: RoomId) => void;
 };
 
-const FLOOR_TOP = 0.7;
-const FLOOR_BOTTOM = 0.94;
 const WALK_SPEED = 0.28;
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
 
 function keepClearOfChrome(stage: HTMLDivElement | null, x: number, y: number): number {
   if (!stage) return x;
@@ -97,7 +92,7 @@ function keepClearOfChrome(stage: HTMLDivElement | null, x: number, y: number): 
     if (!overlapsY(box)) continue;
     next = Math.min(next, (box.left - stageBox.left - half - gap) / stageBox.width);
   }
-  return clamp(next, 0.08, 0.92);
+  return next;
 }
 
 export default function RoomView({
@@ -129,6 +124,8 @@ export default function RoomView({
   const stageRef = useRef<HTMLDivElement>(null);
   const poseRef = useRef(pose);
   const targetRef = useRef<{ x: number; y: number } | null>(null);
+  const pathRef = useRef<Pt[]>([]);
+  const areaRef = useRef<{ key: string; area: WalkArea } | null>(null);
   const keysRef = useRef({ left: false, right: false, up: false, down: false });
   const [renderPose, setRenderPose] = useState(pose);
   const [walking, setWalking] = useState(false);
@@ -195,6 +192,7 @@ export default function RoomView({
       poseRef.current = pose;
       setRenderPose(pose);
       targetRef.current = null;
+      pathRef.current = [];
     }
     wasInteractive.current = interactive;
   }, [interactive, pose]);
@@ -206,6 +204,7 @@ export default function RoomView({
     poseRef.current = spawn;
     setRenderPose(spawn);
     targetRef.current = null;
+    pathRef.current = [];
     onPoseChange(spawn);
   }, [room, onPoseChange]);
 
@@ -257,6 +256,21 @@ export default function RoomView({
     onModalChange(settingsOpen || formOpen);
   }, [settingsOpen, formOpen, onModalChange]);
 
+  const sleepingRef = useRef(false);
+  sleepingRef.current = room === "bedroom" && kids.some((kid) => kid.asleep && kid.room === "bedroom");
+
+  const getArea = (): WalkArea | null => {
+    const stage = stageRef.current;
+    if (!stage) return null;
+    const rect = stage.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const key = room + "|" + sleepingRef.current + "|" + Math.round(rect.width) + "|" + Math.round(rect.height);
+    if (!areaRef.current || areaRef.current.key !== key) {
+      areaRef.current = { key, area: new WalkArea(zoneFor(room, sleepingRef.current), rect.width, rect.height) };
+    }
+    return areaRef.current.area;
+  };
+
   useEffect(() => {
     let frame = 0;
     let last = performance.now();
@@ -267,7 +281,10 @@ export default function RoomView({
       const keys = keysRef.current;
       let dx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       let dy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
-      if (dx !== 0 || dy !== 0) targetRef.current = null;
+      if (dx !== 0 || dy !== 0) {
+        targetRef.current = null;
+        pathRef.current = [];
+      }
       let current = poseRef.current;
       const clearedX = keepClearOfChrome(stageRef.current, current.x, current.y);
       if (Math.abs(clearedX - current.x) > 0.001) {
@@ -275,29 +292,68 @@ export default function RoomView({
         poseRef.current = current;
         setRenderPose(current);
       }
-      if (targetRef.current) {
-        dx = targetRef.current.x - current.x;
-        dy = targetRef.current.y - current.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist < 0.008) {
-          targetRef.current = null;
-          dx = 0;
-          dy = 0;
-        } else {
-          dx /= dist;
-          dy /= dist;
+      const area = getArea();
+      if (area && !area.stageWalkable(current.x, current.y)) {
+        const [sx, sy] = area.nearest([current.x, current.y]);
+        current = { ...current, x: sx, y: sy };
+        poseRef.current = current;
+      }
+      let stepX = 0;
+      let stepY = 0;
+      const stageBox = stageRef.current?.getBoundingClientRect();
+      const sw = stageBox?.width || 1;
+      const sh = stageBox?.height || 1;
+      let planned = false;
+      if (pathRef.current.length) {
+        planned = true;
+        let budget = WALK_SPEED * dt * sh;
+        while (pathRef.current.length && budget > 0) {
+          const wp = pathRef.current[0];
+          const vx = (wp[0] - current.x) * sw;
+          const vy = (wp[1] - current.y) * sh;
+          const dist = Math.hypot(vx, vy);
+          if (dist <= budget || dist < 1) {
+            stepX += vx;
+            stepY += vy;
+            budget -= dist;
+            current = { ...current, x: wp[0], y: wp[1] };
+            pathRef.current.shift();
+          } else {
+            stepX += (vx / dist) * budget;
+            stepY += (vy / dist) * budget;
+            current = { ...current, x: current.x + (vx / dist) * (budget / sw), y: current.y + (vy / dist) * (budget / sh) };
+            budget = 0;
+          }
         }
+        if (!pathRef.current.length) targetRef.current = null;
+        dx = stepX;
+        dy = stepY;
       }
       const moving = dx !== 0 || dy !== 0;
       if (moving && interactive && !mapOpen && !settingsOpen && !formOpen) {
-        const nextY = clamp(current.y + dy * WALK_SPEED * dt, FLOOR_TOP + 0.08, FLOOR_BOTTOM);
+        let nx: number;
+        let ny: number;
+        if (planned) {
+          nx = current.x;
+          ny = current.y;
+        } else {
+          const from = poseRef.current;
+          const moved = area
+            ? area.move([from.x, from.y], (dx * WALK_SPEED * dt * sh) / sw, dy * WALK_SPEED * dt)
+            : ([from.x + dx * WALK_SPEED * dt, from.y + dy * WALK_SPEED * dt] as Pt);
+          nx = moved[0];
+          ny = moved[1];
+        }
+        const cleared = keepClearOfChrome(stageRef.current, nx, ny);
+        if (area && !area.stageWalkable(cleared, ny)) {
+          pathRef.current = [];
+          targetRef.current = null;
+        } else {
+          nx = cleared;
+        }
         const next: Pose = {
-          x: keepClearOfChrome(
-            stageRef.current,
-            clamp(poseRef.current.x + dx * WALK_SPEED * dt, 0.08, 0.92),
-            nextY,
-          ),
-          y: nextY,
+          x: nx,
+          y: ny,
           facing: dx < 0 ? -1 : dx > 0 ? 1 : current.facing,
         };
         poseRef.current = next;
@@ -328,12 +384,14 @@ export default function RoomView({
     const rect = stage.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width;
     const y = (event.clientY - rect.top) / rect.height;
-    if (y < FLOOR_TOP) return;
-    const nextY = clamp(y, FLOOR_TOP + 0.08, FLOOR_BOTTOM);
-    targetRef.current = {
-      x: keepClearOfChrome(stage, clamp(x, 0.08, 0.92), nextY),
-      y: nextY,
-    };
+    const area = getArea();
+    if (!area) return;
+    const from = poseRef.current;
+    const goal: Pt = [keepClearOfChrome(stage, x, y), y];
+    const route = area.path([from.x, from.y], goal);
+    pathRef.current = route;
+    const end = route[route.length - 1] ?? goal;
+    targetRef.current = { x: end[0], y: end[1] };
   };
 
   const chooseRoom = (next: RoomId) => {
