@@ -130,44 +130,6 @@ type RoomViewProps = {
 
 const WALK_SPEED = 0.28;
 
-function keepClearOfChrome(stage: HTMLDivElement | null, x: number, y: number): number {
-  if (!stage) return x;
-  const walker = stage.querySelector(".room-walker");
-  if (!(walker instanceof HTMLElement)) return x;
-  const stageBox = stage.getBoundingClientRect();
-  const walkerBox = walker.getBoundingClientRect();
-  if (stageBox.width <= 0 || walkerBox.width <= 0) return x;
-  const half = walkerBox.width / 2;
-  const feet = y * stageBox.height;
-  const top = feet - walkerBox.height;
-  const gap = 8;
-  const overlapsY = (box: DOMRect) => top < box.bottom - stageBox.top && feet > box.top - stageBox.top;
-
-  let next = x;
-  const hud = stage.querySelector(".avatar-hud");
-  if (hud instanceof HTMLElement) {
-    const box = hud.getBoundingClientRect();
-    if (overlapsY(box)) {
-      next = Math.max(next, (box.right - stageBox.left + half + gap) / stageBox.width);
-    }
-  }
-  const gear = stage.querySelector(".room-gear");
-  if (gear instanceof HTMLElement) {
-    const box = gear.getBoundingClientRect();
-    if (overlapsY(box)) {
-      next = Math.max(next, (box.right - stageBox.left + half + gap) / stageBox.width);
-    }
-  }
-  for (const selector of [".analog-clock", ".map-button"]) {
-    const control = stage.querySelector(selector);
-    if (!(control instanceof HTMLElement)) continue;
-    const box = control.getBoundingClientRect();
-    if (!overlapsY(box)) continue;
-    next = Math.min(next, (box.left - stageBox.left - half - gap) / stageBox.width);
-  }
-  return next;
-}
-
 export default function RoomView({
   room,
   characterId,
@@ -390,12 +352,6 @@ export default function RoomView({
         pathRef.current = [];
       }
       let current = poseRef.current;
-      const clearedX = keepClearOfChrome(stageRef.current, current.x, current.y);
-      if (Math.abs(clearedX - current.x) > 0.001) {
-        current = { ...current, x: clearedX };
-        poseRef.current = current;
-        setRenderPose(current);
-      }
       const area = getArea();
       if (area && !area.stageWalkable(current.x, current.y)) {
         const [sx, sy] = area.nearest([current.x, current.y]);
@@ -448,12 +404,9 @@ export default function RoomView({
           nx = moved[0];
           ny = moved[1];
         }
-        const cleared = keepClearOfChrome(stageRef.current, nx, ny);
-        if (area && !area.stageWalkable(cleared, ny)) {
+        if (area && !area.stageWalkable(nx, ny)) {
           pathRef.current = [];
           targetRef.current = null;
-        } else {
-          nx = cleared;
         }
         const next: Pose = {
           x: nx,
@@ -546,7 +499,7 @@ export default function RoomView({
     const area = getArea();
     if (!area) return;
     const from = poseRef.current;
-    const goal: Pt = [keepClearOfChrome(stage, x, y), y];
+    const goal: Pt = [x, y];
     const route = area.path([from.x, from.y], goal);
     pathRef.current = route;
     const end = route[route.length - 1] ?? goal;
