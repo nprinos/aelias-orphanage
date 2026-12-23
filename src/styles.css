@@ -1652,6 +1652,11 @@ img {
 .nkf-btn::after { content: ""; position: absolute; left: 18px; right: 18px; top: 6px; height: 8px; border-radius: 8px; background: rgba(255,255,255,.45); }
 .nkf-btn.acc { background: linear-gradient(#c9ecd0,#a6dcb3); }
 .nkf-btn.rej { background: linear-gradient(#fbcdc4,#f4a99c); }
+/* Invisible touch-target expansion for the phone check-in form (visual look unchanged).
+   Accept/Reject: already wide enough, extend only vertically. Close: extend on all sides.
+   Values are 1366x1024 design px, scaled with the stage; sized for the smallest phone scale (~0.366). */
+.nkf-btn::before { content: ""; position: absolute; left: -4px; right: -4px; top: -22px; bottom: -22px; }
+.nkf-close::before { content: ""; position: absolute; inset: -41px; border-radius: 50%; }
 
 /* GB-88: gentle, visible idle breathing for the kids (middle ground). Aelia's idle breathing was removed later (see below). */
 @keyframes lucy-breathe {
@@ -1857,6 +1862,9 @@ img {
   .gameover-screen .go-card {
     bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   }
+  /* Nudge the artwork down a little so the top of Aelia's hair and headband clears the top edge
+     (centred cover cropped through her hair on 932x430 / 844x390); 44% keeps both kids' faces clear above the Game Over banner on 844x390. */
+  .gameover-screen .go-art { object-position: 50% 44%; }
 }
 
 
