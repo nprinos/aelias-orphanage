@@ -1,4 +1,14 @@
-import { LUCY_PROFILE, LUCY_SPRITE, defaultPlay, type KidState, type PlayState } from "./game";
+import {
+  DAY_ARRIVAL_KID,
+  KID_PROFILE_BY_ID,
+  LUCY_PROFILE,
+  LUCY_SPRITE,
+  defaultPlay,
+  rollArrivalMinute,
+  type KidProfile,
+  type KidState,
+  type PlayState,
+} from "./game";
 import { isRoomId } from "./rooms";
 import {
   CHARACTER_COUNT,
@@ -35,30 +45,49 @@ function readScreen(value: unknown): Screen {
   return "title";
 }
 
+function hydrateProfile(raw: KidProfile): KidProfile {
+  const base = KID_PROFILE_BY_ID[raw.id] ?? LUCY_PROFILE;
+  return {
+    ...base,
+    ...raw,
+    personality: raw.personality ?? base.personality,
+    sprite: base.sprite ?? raw.sprite ?? LUCY_SPRITE,
+    gender: raw.gender ?? base.gender,
+    character: raw.character ?? base.character,
+    likes: raw.likes ?? base.likes,
+    allergies: base.allergies ?? raw.allergies,
+  };
+}
+
 function readPlay(value: unknown, stars: number, level: number): PlayState {
   const fallback = defaultPlay();
   if (!value || typeof value !== "object") {
     return { ...fallback, stars, level, letterDone: true };
   }
   const parsed = value as Partial<PlayState>;
+  const day = typeof parsed.day === "number" ? parsed.day : fallback.day;
+  const arrivalMinuteToday =
+    parsed.arrivalMinuteToday === null
+      ? null
+      : typeof parsed.arrivalMinuteToday === "number" && Number.isFinite(parsed.arrivalMinuteToday)
+        ? parsed.arrivalMinuteToday
+        : DAY_ARRIVAL_KID[day]
+          ? rollArrivalMinute(day)
+          : null;
   return {
     ...fallback,
     ...parsed,
-    day: typeof parsed.day === "number" ? parsed.day : fallback.day,
+    day,
     minutes: typeof parsed.minutes === "number" ? parsed.minutes : fallback.minutes,
     stars,
     level,
+    arrivalMinuteToday,
     kids: Array.isArray(parsed.kids)
       ? parsed.kids
-          .filter((kid): kid is KidState => !!kid && kid.id === LUCY_PROFILE.id)
+          .filter((kid): kid is KidState => !!kid && typeof kid.id === "string" && kid.id in KID_PROFILE_BY_ID)
           .map((kid) => ({
             ...kid,
-            personality: kid.personality ?? LUCY_PROFILE.personality,
-            sprite: kid.sprite ?? LUCY_SPRITE,
-            gender: kid.gender ?? LUCY_PROFILE.gender,
-            character: kid.character ?? LUCY_PROFILE.character,
-            likes: kid.likes ?? LUCY_PROFILE.likes,
-            allergies: kid.allergies ?? LUCY_PROFILE.allergies,
+            ...hydrateProfile(kid),
             // Older saves had no kid room: accepted kids live in the Living Room.
             settling: false,
             // Reload during the post-Help stay/fade: the kid lands in the Living Room.
@@ -69,16 +98,8 @@ function readPlay(value: unknown, stars: number, level: number): PlayState {
           }))
       : [],
     waitingKid:
-      parsed.waitingKid?.id === LUCY_PROFILE.id
-        ? {
-            ...parsed.waitingKid,
-            personality: parsed.waitingKid.personality ?? LUCY_PROFILE.personality,
-            sprite: parsed.waitingKid.sprite ?? LUCY_SPRITE,
-            gender: parsed.waitingKid.gender ?? LUCY_PROFILE.gender,
-            character: parsed.waitingKid.character ?? LUCY_PROFILE.character,
-            likes: parsed.waitingKid.likes ?? LUCY_PROFILE.likes,
-            allergies: parsed.waitingKid.allergies ?? LUCY_PROFILE.allergies,
-          }
+      parsed.waitingKid && typeof parsed.waitingKid.id === "string" && parsed.waitingKid.id in KID_PROFILE_BY_ID
+        ? hydrateProfile(parsed.waitingKid)
         : null,
     letterDone: parsed.letterDone !== false,
     excludedKidIds: Array.isArray(parsed.excludedKidIds)

@@ -1,3 +1,4 @@
+import { KID_PROFILES } from "./game";
 import { ROOMS } from "./rooms";
 import { afternoonSrc, nightSrc } from "./roomLighting";
 import { CHARACTER_COUNT, characterSrc, portraitSrc, roomSrc } from "./types";
@@ -29,7 +30,7 @@ export function preloadGameArt(): Promise<void> {
       "./assets/v4/images/form_3.jpg",
       "./assets/v4/images/gameover_ext_2.webp",
       "./assets/v4/images/day10_congrats.jpg",
-      "./assets/v4/images/lucy_opt3_transparent.png",
+      ...KID_PROFILES.map((kid) => kid.sprite),
       // Night Bedroom with 1..8 kids tucked in, decoded before bedtime so the tuck-in crossfade never flashes.
       ...Array.from({ length: 8 }, (_, index) => `./rooms/night/bedroom_${index + 1}.webp`),
       ...Array.from({ length: CHARACTER_COUNT }, (_, index) => characterSrc(index + 1)),

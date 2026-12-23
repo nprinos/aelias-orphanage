@@ -2,7 +2,18 @@ import type { RoomId } from "./types";
 
 export type NeedType = "home" | "hungry" | "play" | "bathroom" | "story" | "sleep";
 
-export type Personality = "happy" | "shy" | "curious" | "playful" | "calm";
+export type Personality =
+  | "happy"
+  | "shy"
+  | "curious"
+  | "playful"
+  | "calm"
+  | "excited"
+  | "mad"
+  | "sad"
+  | "bored"
+  | "funny"
+  | "stressed";
 
 export type KidProfile = {
   id: string;
@@ -50,6 +61,8 @@ export type PlayState = {
   waitingKid: KidProfile | null;
   nextKidIndex: number;
   arrivalResolvedToday: boolean;
+  /** Persisted arrival minute for the current day (Day 1 = 7:30 AM; Days 2/3/5/6/7/9/10 = random 7:30 AM–6:00 PM; Days 4/8/11+ = null). */
+  arrivalMinuteToday?: number | null;
   ninePmDone: boolean;
   elevenPmDone: boolean;
   dayComplete: boolean;
@@ -66,6 +79,9 @@ export const NINE_PM = 21 * 60;
 export const ELEVEN_PM = 23 * 60;
 /** From 11:30 PM until midnight, an accepted kid who still isn't tucked in shows the non-interactive sad-face bubble. */
 export const ELEVEN_THIRTY_PM = 23 * 60 + 30;
+/** Random daytime arrival window for Days 2, 3, 5, 6, 7, 9, and 10: strictly 7:30 AM–6:00 PM inclusive (450–1080 min). */
+export const ARRIVAL_WINDOW_START = 7 * 60 + 30;
+export const ARRIVAL_WINDOW_END = 18 * 60;
 export const KID_CAP = 8;
 export const GAME_MINUTES_PER_REAL_SECOND = 1;
 
@@ -85,7 +101,134 @@ export const LUCY_PROFILE: KidProfile = {
   sprite: LUCY_SPRITE,
 };
 
-export const KID_PROFILES: KidProfile[] = [LUCY_PROFILE];
+export const MIKE_PROFILE: KidProfile = {
+  id: "mike",
+  name: "Mike",
+  age: 9,
+  loves: "Cars",
+  notes: "Full of energy",
+  personality: "excited",
+  gender: "Boy",
+  character: "Excited",
+  likes: "Cars",
+  allergies: "None",
+  sprite: "./assets/v4/images/mike_transparent.png",
+};
+
+export const BYRON_PROFILE: KidProfile = {
+  id: "byron",
+  name: "Byron",
+  age: 10,
+  loves: "Nothing",
+  notes: "Grumpy on the outside",
+  personality: "mad",
+  gender: "Boy",
+  character: "Mad",
+  likes: "Nothing",
+  allergies: "Fun",
+  sprite: "./assets/v4/images/byron_transparent.png",
+};
+
+export const MARGO_PROFILE: KidProfile = {
+  id: "margo",
+  name: "Margo",
+  age: 8,
+  loves: "Hugs",
+  notes: "Needs extra hugs",
+  personality: "sad",
+  gender: "Girl",
+  character: "Sad",
+  likes: "Hugs",
+  allergies: "Milk",
+  sprite: "./assets/v4/images/margo_transparent.png",
+};
+
+export const LAYLA_PROFILE: KidProfile = {
+  id: "layla",
+  name: "Layla",
+  age: 6,
+  loves: "Quiet",
+  notes: "Gentle and quiet",
+  personality: "shy",
+  gender: "Girl",
+  character: "Shy",
+  likes: "Quiet",
+  allergies: "Peanuts",
+  sprite: "./assets/v4/images/layla_transparent.png",
+};
+
+export const TOM_PROFILE: KidProfile = {
+  id: "tom",
+  name: "Tom",
+  age: 8,
+  loves: "Moaning",
+  notes: "Always unimpressed",
+  personality: "bored",
+  gender: "Boy",
+  character: "Bored",
+  likes: "Moaning",
+  allergies: "None",
+  sprite: "./assets/v4/images/tom_transparent.png",
+};
+
+export const SAMANTHA_PROFILE: KidProfile = {
+  id: "samantha",
+  name: "Samantha",
+  age: 9,
+  loves: "Pranks",
+  notes: "Loves jokes and pranks",
+  personality: "funny",
+  gender: "Girl",
+  character: "Funny",
+  likes: "Pranks",
+  allergies: "Strawberries",
+  sprite: "./assets/v4/images/samantha_transparent.png",
+};
+
+export const NICKY_PROFILE: KidProfile = {
+  id: "nicky",
+  name: "Nicky",
+  age: 7,
+  loves: "Sleeping",
+  notes: "Worries a lot",
+  personality: "stressed",
+  gender: "Boy",
+  character: "Stressed",
+  likes: "Sleeping",
+  allergies: "Salad",
+  sprite: "./assets/v4/images/nicky_transparent.png",
+};
+
+export const KID_PROFILES: KidProfile[] = [
+  LUCY_PROFILE,
+  MIKE_PROFILE,
+  BYRON_PROFILE,
+  MARGO_PROFILE,
+  LAYLA_PROFILE,
+  TOM_PROFILE,
+  SAMANTHA_PROFILE,
+  NICKY_PROFILE,
+];
+
+export const KID_PROFILE_BY_ID: Record<string, KidProfile> = Object.fromEntries(
+  KID_PROFILES.map((kid) => [kid.id, kid]),
+);
+
+/**
+ * 10-day arrival schedule:
+ * Day 1 Lucy (7:30 AM), Day 2 Mike, Day 3 Byron, Day 4 none, Day 5 Margo,
+ * Day 6 Layla, Day 7 Tom, Day 8 none, Day 9 Samantha, Day 10 Nicky.
+ */
+export const DAY_ARRIVAL_KID: Partial<Record<number, KidProfile>> = {
+  1: LUCY_PROFILE,
+  2: MIKE_PROFILE,
+  3: BYRON_PROFILE,
+  5: MARGO_PROFILE,
+  6: LAYLA_PROFILE,
+  7: TOM_PROFILE,
+  9: SAMANTHA_PROFILE,
+  10: NICKY_PROFILE,
+};
 
 /** Room where each need can be helped. "home" has no room yet (its follow-up comes later). */
 export const NEED_ROOM: Partial<Record<NeedType, RoomId>> = {
@@ -96,15 +239,51 @@ export const NEED_ROOM: Partial<Record<NeedType, RoomId>> = {
   sleep: "bedroom",
 };
 
-/** Fixed Living Room spot (x, feet y) for each kid; index fallback for future kids. */
-export const LIVING_SPOTS: Record<string, number> = { lucy: 0.68 };
+export type LivingSpot = { x: number; y: number };
+
+/**
+ * Fixed non-overlapping Living Room spots (x, feet y) for all 8 kids in two staggered rows
+ * within the Living Room floor. Lucy keeps her original spot (0.68, 0.86).
+ */
+export const LIVING_SPOT_COORDS: Record<string, LivingSpot> = {
+  // Back row (y = 0.77) — 4 kids evenly spaced
+  mike: { x: 0.24, y: 0.77 },
+  byron: { x: 0.42, y: 0.77 },
+  margo: { x: 0.60, y: 0.77 },
+  nicky: { x: 0.78, y: 0.77 },
+  // Front row (y = 0.88, Lucy at her original 0.68, 0.86) — staggered halfway between back-row kids
+  layla: { x: 0.16, y: 0.88 },
+  tom: { x: 0.33, y: 0.88 },
+  samantha: { x: 0.51, y: 0.88 },
+  lucy: { x: 0.68, y: 0.86 },
+};
+
+const LIVING_FALLBACK_SPOTS: LivingSpot[] = [
+  { x: 0.68, y: 0.86 },
+  { x: 0.24, y: 0.77 },
+  { x: 0.42, y: 0.77 },
+  { x: 0.60, y: 0.77 },
+  { x: 0.16, y: 0.88 },
+  { x: 0.33, y: 0.88 },
+  { x: 0.51, y: 0.88 },
+  { x: 0.78, y: 0.77 },
+];
+
+/** Legacy x-only lookup kept for compatibility. */
+export const LIVING_SPOTS: Record<string, number> = Object.fromEntries(
+  Object.entries(LIVING_SPOT_COORDS).map(([id, spot]) => [id, spot.x]),
+);
 export const CHECKIN_SPOT = 0.62;
 
-export function livingSpotX(kidId: string, index: number): number {
-  return LIVING_SPOTS[kidId] ?? Math.min(0.86, 0.58 + index * 0.1);
+export function livingSpot(kidId: string, index: number): LivingSpot {
+  return LIVING_SPOT_COORDS[kidId] ?? LIVING_FALLBACK_SPOTS[index % LIVING_FALLBACK_SPOTS.length];
 }
 
-/** Fixed spot for a kid in a need-fulfillment room. */
+export function livingSpotX(kidId: string, index: number): number {
+  return livingSpot(kidId, index).x;
+}
+
+/** Fixed spot for a kid in a need-fulfillment room (1 kid per room at a time, same spot Lucy uses). */
 export function fulfillmentSpotX(index: number): number {
   return Math.min(0.84, 0.64 + index * 0.08);
 }
@@ -113,6 +292,13 @@ export const DAYTIME_NEEDS: NeedType[] = ["hungry", "play", "bathroom", "story"]
 
 /** Every newly accepted kid starts with this preset need. */
 export const ARRIVAL_NEED: NeedType = "home";
+
+/** Roll the arrival minute for a given day. Day 1 is strictly 7:30 AM; Days 2/3/5/6/7/9/10 are 7:30 AM–6:00 PM inclusive. */
+export function rollArrivalMinute(day: number): number | null {
+  if (!DAY_ARRIVAL_KID[day]) return null;
+  if (day === 1) return ARRIVAL_WINDOW_START;
+  return ARRIVAL_WINDOW_START + Math.floor(Math.random() * (ARRIVAL_WINDOW_END - ARRIVAL_WINDOW_START + 1));
+}
 
 export function defaultPlay(): PlayState {
   return {
@@ -124,6 +310,7 @@ export function defaultPlay(): PlayState {
     waitingKid: null,
     nextKidIndex: 0,
     arrivalResolvedToday: false,
+    arrivalMinuteToday: rollArrivalMinute(1),
     ninePmDone: false,
     elevenPmDone: false,
     dayComplete: false,
@@ -133,9 +320,13 @@ export function defaultPlay(): PlayState {
   };
 }
 
-export function arrivalMinute(day: number): number | null {
-  if (day < 1 || day > 10 || day === 4 || day === 8) return null;
-  return day === 1 ? 7 * 60 + 30 : 10 * 60;
+export function arrivalMinute(day: number, persisted?: number | null): number | null {
+  if (!DAY_ARRIVAL_KID[day]) return null;
+  if (day === 1) return ARRIVAL_WINDOW_START;
+  if (typeof persisted === "number" && Number.isFinite(persisted)) {
+    return Math.max(ARRIVAL_WINDOW_START, Math.min(ARRIVAL_WINDOW_END, Math.round(persisted)));
+  }
+  return null;
 }
 
 export function formatClock(minutes: number): { label: string; badge: string; hourAngle: number; minuteAngle: number } {
@@ -162,9 +353,16 @@ function scheduleNeed(kid: KidState, minutes: number): KidState {
 
 export function spawnArrival(play: PlayState): PlayState {
   if (play.waitingKid || play.kids.length >= KID_CAP || play.arrivalResolvedToday) return play;
-  if (play.kids.some((kid) => kid.id === LUCY_PROFILE.id)) return play;
-  if ((play.excludedKidIds ?? []).includes(LUCY_PROFILE.id)) return play;
-  return { ...play, waitingKid: LUCY_PROFILE, nextKidIndex: 1 };
+  const scheduled = DAY_ARRIVAL_KID[play.day];
+  if (!scheduled) return play;
+  if (play.kids.some((kid) => kid.id === scheduled.id)) return play;
+  if ((play.excludedKidIds ?? []).includes(scheduled.id)) return play;
+  const profileIndex = KID_PROFILES.findIndex((p) => p.id === scheduled.id);
+  return {
+    ...play,
+    waitingKid: scheduled,
+    nextKidIndex: Math.max(play.nextKidIndex, profileIndex + 1),
+  };
 }
 
 export function acceptWaitingKid(play: PlayState): PlayState {
@@ -312,9 +510,15 @@ function evaluateEleven(play: PlayState): PlayState {
 }
 
 function maybeArrive(play: PlayState): PlayState {
-  const at = arrivalMinute(play.day);
-  if (at === null || play.minutes < at) return play;
-  return spawnArrival(play);
+  if (!DAY_ARRIVAL_KID[play.day]) return play;
+  let next = play;
+  let at = arrivalMinute(next.day, next.arrivalMinuteToday);
+  if (at === null) {
+    at = rollArrivalMinute(next.day);
+    next = { ...next, arrivalMinuteToday: at };
+  }
+  if (at === null || next.minutes < at) return next;
+  return spawnArrival(next);
 }
 
 function maybeNeeds(play: PlayState): PlayState {
@@ -369,6 +573,7 @@ export function beginNextDay(play: PlayState): PlayState {
     })),
     waitingKid: null,
     arrivalResolvedToday: false,
+    arrivalMinuteToday: rollArrivalMinute(day),
     ninePmDone: false,
     elevenPmDone: false,
     dayComplete: false,

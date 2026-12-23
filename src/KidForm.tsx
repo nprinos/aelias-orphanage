@@ -49,9 +49,9 @@ export default function KidForm({ kid, onAccept, onReject, onClose }: KidFormPro
     };
   }, [sprite]);
 
-  // Close-up crop: the sprite is drawn 540px tall (Lucy reference) so the head and shoulders fill the photo.
-  const imgWidth = 300;
-  const imgHeight = imgWidth * ratio;
+  // Close-up crop: match Lucy's exact 861.86px reference height (300 * 678/236) so every kid's head and shoulders frame identically.
+  const imgHeight = 300 * (678 / 236);
+  const imgWidth = imgHeight / ratio;
 
   const fields: [string, string][] = [
     ["Name", kid.name],

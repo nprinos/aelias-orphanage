@@ -30,6 +30,7 @@ import {
   moveKid,
   rejectWaitingKid,
   resetRun,
+  rollArrivalMinute,
   setPlayHour,
   settleAcceptedKids,
   spawnArrival,
@@ -503,8 +504,10 @@ export default function App() {
           day: nextDay,
           level: nextDay,
           minutes: 7 * 60,
+          waitingKid: null,
           dayComplete: false,
           arrivalResolvedToday: false,
+          arrivalMinuteToday: rollArrivalMinute(nextDay),
           ninePmDone: false,
           elevenPmDone: false,
         });

@@ -13,7 +13,7 @@ import {
   LUCY_SPRITE,
   NEED_ROOM,
   fulfillmentSpotX,
-  livingSpotX,
+  livingSpot,
   type KidProfile,
   type KidState,
   type NeedType,
@@ -452,10 +452,10 @@ export default function RoomView({
       .map((kid) => ({ ...kid, waiting: false as const, leaving: false, arriving: false })),
   ];
 
-  const kidSpotX = (kid: { id: string; waiting: boolean; room?: RoomId }, index: number): number => {
-    if (kid.waiting || kid.room === "checkin") return CHECKIN_SPOT;
-    if ((kid.room ?? "living") === "living") return livingSpotX(kid.id, index);
-    return fulfillmentSpotX(index);
+  const kidSpot = (kid: { id: string; waiting: boolean; room?: RoomId }, index: number): { x: number; y: number } => {
+    if (kid.waiting || kid.room === "checkin") return { x: CHECKIN_SPOT, y: 0.86 };
+    if ((kid.room ?? "living") === "living") return livingSpot(kid.id, index);
+    return { x: fulfillmentSpotX(index), y: 0.86 };
   };
 
   // Tapping a kid (never the thought bubble) opens the Option 4 dialogue, never with a Help button.
@@ -569,7 +569,7 @@ export default function RoomView({
       </div>
 
       {visibleKids.map((kid, index) => {
-        const left = kidSpotX(kid, index);
+        const spot = kidSpot(kid, index);
         const fadeClass = kid.leaving || kid.helpPhase === "fade" || kid.wrongFade
           ? " is-leaving-slow"
           : kid.settling
@@ -577,13 +577,14 @@ export default function RoomView({
             : kid.arriving
               ? " is-arriving-in"
               : "";
+        const depthZ = (kid.room ?? "living") === "living" && spot.y < 0.82 ? 2 : 3;
         return (
           <div
             key={kid.id}
             className={`kid-actor ${room === "bedroom" ? "is-bedroom" : ""}${fadeClass}`}
             data-kid={kid.id}
             data-kid-room={kid.room ?? "living"}
-            style={{ left: `${left * 100}%`, top: "86%" }}
+            style={{ left: `${spot.x * 100}%`, top: `${spot.y * 100}%`, zIndex: depthZ }}
             onPointerDown={(event) => event.stopPropagation()}
           >
             {kid.need && !kid.leaving && !kid.helpPhase && !kid.wrongFade ? (
