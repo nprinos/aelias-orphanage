@@ -50,9 +50,11 @@ export function characterSrc1x(id: number): string {
   return `./chars/char_${String(safe).padStart(2, "0")}_1x.png`;
 }
 
-/** Density srcset: DPR 1 screens get the 526 px 1x sprite, Retina keeps the full sharpened sprite. */
-export function characterSrcSet(id: number): string {
-  return `${characterSrc1x(id)} 1x, ${characterSrc(id)} 2x`;
+/** Room walker sprite chosen directly by devicePixelRatio (no srcset, which Chrome can swap to the cached 2x on reload):
+ *  standard screens (DPR <= 1.25) get the 526 px 1x sprite, Retina gets the full sharpened sprite. */
+export function characterRoomSrc(id: number, dpr?: number): string {
+  const ratio = dpr ?? (typeof window !== "undefined" ? window.devicePixelRatio : 1);
+  return ratio > 1.25 ? characterSrc(id) : characterSrc1x(id);
 }
 
 export function portraitSrc(id: number): string {

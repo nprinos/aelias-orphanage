@@ -1,7 +1,7 @@
 import { KID_PROFILES } from "./game";
 import { ROOMS } from "./rooms";
 import { afternoonSrc, nightSrc } from "./roomLighting";
-import { CHARACTER_COUNT, characterSrc, characterSrc1x, portraitSrc, roomSrc } from "./types";
+import { CHARACTER_COUNT, characterRoomSrc, portraitSrc, roomSrc } from "./types";
 
 let preloadPromise: Promise<void> | null = null;
 
@@ -33,10 +33,8 @@ export function preloadGameArt(): Promise<void> {
       ...KID_PROFILES.map((kid) => kid.sprite),
       // Night Bedroom with 1..8 kids tucked in, decoded before bedtime so the tuck-in crossfade never flashes.
       ...Array.from({ length: 8 }, (_, index) => `./rooms/night/bedroom_${index + 1}.webp`),
-      // Match the room walker's srcset choice: 1x sprite on standard screens, full sprite on Retina.
-      ...Array.from({ length: CHARACTER_COUNT }, (_, index) =>
-        typeof window !== "undefined" && window.devicePixelRatio > 1 ? characterSrc(index + 1) : characterSrc1x(index + 1),
-      ),
+      // Same choice as the room walker: 1x sprite on standard screens, full sprite on Retina.
+      ...Array.from({ length: CHARACTER_COUNT }, (_, index) => characterRoomSrc(index + 1)),
       ...Array.from({ length: CHARACTER_COUNT }, (_, index) => portraitSrc(index + 1)),
       ...ROOMS.map((room) => roomSrc(room.id)),
       // Option 2 Afternoon + Night lighting for every room, decoded before play so the clock fades never pop.
