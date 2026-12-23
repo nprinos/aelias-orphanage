@@ -1997,14 +1997,15 @@ body {
   }
 }
 
-/* Portrait phones: the landscape rooms, map and dialogue cannot fit a tall narrow screen,
+/* Portrait (iPhone and iPad/tablets): the landscape rooms, map and dialogue cannot fit a tall narrow screen,
    so ask the player to rotate instead of showing a clipped, partly unreachable layout. */
 .rotate-hint { display: none; }
-@media (orientation: portrait) and (max-width: 600px) {
+@media (orientation: portrait) {
   .rotate-hint {
     position: fixed;
     inset: 0;
-    z-index: 1000;
+    z-index: 99999;
+    pointer-events: auto;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -2025,5 +2026,15 @@ body {
     background: #fff6e6;
     transform: rotate(90deg);
     margin: 16px 0;
+  }
+}
+
+/* iPhone landscape only: Level + stars banner ~40% smaller (60% size), anchored top-left inside the safe area.
+   Uses the independent "scale" property so the star-change wobble (transform) still works.
+   iPad landscape and desktop (heights >= 720 px) are not matched; phone landscape heights are <= 500 px. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .avatar-hud {
+    scale: 0.6;
+    transform-origin: top left;
   }
 }

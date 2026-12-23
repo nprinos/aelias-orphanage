@@ -712,7 +712,7 @@ export default function App() {
         <GameOverScreen onTryAgain={resetToLiving} />
       </div>
       <div className={layer("congrats", screen === "congrats" || leaving === "congrats", screen === "congrats" && leaving === null)}>
-        <CongratsScreen kidCount={play.kids.length} onPlayAgain={resetToLiving} onContinue={handleBackToTitle} />
+        <CongratsScreen kidCount={play.kids.length} onPlayAgain={resetToLiving} />
       </div>
       {nightPhase !== "none" ? (
         <div className={layer("night", screen === "night" || leaving === "night", false)}>

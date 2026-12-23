@@ -1,0 +1,17 @@
+{
+  "name": "Aelia's Orphanage",
+  "short_name": "Aelia's Orphanage",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#f6dfbb",
+  "theme_color": "#f6dfbb",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
