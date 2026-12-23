@@ -1653,7 +1653,7 @@ img {
 .nkf-btn.acc { background: linear-gradient(#c9ecd0,#a6dcb3); }
 .nkf-btn.rej { background: linear-gradient(#fbcdc4,#f4a99c); }
 
-/* GB-88: gentle, visible idle breathing for the kid AND Aelia (middle ground). */
+/* GB-88: gentle, visible idle breathing for the kids (middle ground). Aelia's idle breathing was removed later (see below). */
 @keyframes lucy-breathe {
   0%, 100% { transform: scaleY(1) translateY(0); }
   50% { transform: scaleY(1.015) translateY(-1.5px); }
@@ -1662,9 +1662,11 @@ img {
 .kid-actor .kid-body img {
   animation: lucy-breathe 3.2s ease-in-out infinite;
 }
+/* Aelia stands and walks with no idle breathing: a running transform animation keeps a
+   compositing layer that resamples the 1x sprite on DPR 1 screens and blurs her. */
 .room-walker img {
   transform-origin: 50% 100%;
-  animation: lucy-breathe 3.2s ease-in-out infinite;
+  animation: none;
 }
 .room-walker.is-walking img {
   animation: none;
