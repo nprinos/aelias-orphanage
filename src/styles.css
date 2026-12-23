@@ -2038,3 +2038,81 @@ body {
     transform-origin: top left;
   }
 }
+
+/* Day 10 completion redesign (Dec 23, 2026): the illustration fills the whole screen edge to edge
+   (the JPG has cream bands baked into its top ~30/540 and bottom ~38/540 rows; zoom past them),
+   and all text plus the single, smaller "Start Again" button sit in one bottom box. Scoped to .congrats-screen. */
+.congrats-screen {
+  background: #e8c79a;
+}
+.congrats-screen .story-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transform: scale(1.17);
+  transform-origin: center center;
+}
+.congrats-screen .congrats-bottom {
+  bottom: 4%;
+  width: min(760px, 92vw);
+  padding: 10px 26px 12px;
+}
+.congrats-screen .congrats-bottom h1 {
+  margin: 0;
+  color: #c4516c;
+  font-size: clamp(26px, 3vw, 36px);
+  line-height: 1.1;
+}
+.congrats-screen .congrats-bottom p {
+  margin: 3px 0 0;
+  font-size: clamp(20px, 2.2vw, 27px);
+  line-height: 1.2;
+}
+.congrats-screen .congrats-actions {
+  margin-top: 8px;
+}
+.congrats-screen .congrats-actions .story-btn.play {
+  min-height: 44px;
+  padding: 7px 20px 8px;
+  border-width: 2.5px;
+  font-size: clamp(19px, 2.2vw, 26px);
+  box-shadow: 0 3px 0 #8a5a2b, 0 5px 8px rgba(60, 35, 20, 0.24);
+}
+
+/* Wide landscape phones (wider than ~2.07:1): object-fit: cover already crops the baked cream bands
+   vertically, so no zoom; shift the crop toward the top so Aelia's head is fully visible. */
+@media (orientation: landscape) and (min-aspect-ratio: 2.07) {
+  .congrats-screen .story-art {
+    transform: none;
+    object-position: center 31%;
+  }
+}
+
+/* iPhone landscape: compact single box so it stays over the bottom area. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .congrats-screen .congrats-bottom {
+    bottom: 3%;
+    width: min(700px, 80vw);
+    padding: 6px 20px 8px;
+    border-width: 3px;
+    border-radius: 18px;
+  }
+  .congrats-screen .congrats-bottom h1 {
+    font-size: 25px;
+  }
+  .congrats-screen .congrats-bottom p {
+    margin-top: 1px;
+    font-size: 19px;
+  }
+  .congrats-screen .congrats-actions {
+    margin-top: 5px;
+  }
+  .congrats-screen .congrats-actions .story-btn.play {
+    min-height: 38px;
+    padding: 5px 16px 6px;
+    font-size: 20px;
+  }
+}

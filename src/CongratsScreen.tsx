@@ -8,11 +8,9 @@ export default function CongratsScreen({ kidCount, onPlayAgain }: CongratsScreen
   return (
     <div className="story-screen congrats-screen">
       <img className="story-art" src="./assets/v4/images/day10_congrats.jpg" alt="" draggable={false} />
-      <div className="congrats-top">
+      <div className="congrats-bottom">
         <h1>Congratulations!</h1>
         <p>You completed all 10 days at the Orphanage!</p>
-      </div>
-      <div className="congrats-bottom">
         <p>
           You cared for {kidCount} happy {kidWord}!
         </p>
