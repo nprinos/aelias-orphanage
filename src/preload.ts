@@ -30,7 +30,8 @@ export function preloadGameArt(): Promise<void> {
       "./assets/v4/images/gameover_ext_2.webp",
       "./assets/v4/images/day10_congrats.jpg",
       "./assets/v4/images/lucy_opt3_transparent.png",
-      "./assets/v4/images/lucy_sleep_3.jpg",
+      // Night Bedroom with 1..8 kids tucked in, decoded before bedtime so the tuck-in crossfade never flashes.
+      ...Array.from({ length: 8 }, (_, index) => `./rooms/night/bedroom_${index + 1}.webp`),
       ...Array.from({ length: CHARACTER_COUNT }, (_, index) => characterSrc(index + 1)),
       ...Array.from({ length: CHARACTER_COUNT }, (_, index) => portraitSrc(index + 1)),
       ...ROOMS.map((room) => roomSrc(room.id)),

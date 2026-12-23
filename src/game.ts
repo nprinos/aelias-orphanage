@@ -33,7 +33,8 @@ export type KidState = KidProfile & {
   settling?: boolean;
   /**
    * After Help: "stay" = kid stays with Aelia in the fulfillment room for 3s,
-   * "fade" = kid slowly fades out there (1.6s, same as Reject) before returning to the Living Room.
+   * "fade" = kid slowly fades out there (1.6s, same as Reject) before returning to the Living Room
+   * (a tucked-in kid instead stays asleep in bed in the Bedroom until morning).
    */
   helpPhase?: "stay" | "fade";
   /** Wrong-room message dismissed: kid slowly fades out there (1.6s) and returns to the Living Room with the need still active. */
@@ -231,7 +232,12 @@ export function finishHelpReturn(play: PlayState): PlayState {
   if (!play.kids.some((kid) => kid.helpPhase)) return play;
   return {
     ...play,
-    kids: play.kids.map((kid) => (kid.helpPhase ? { ...kid, helpPhase: undefined, room: "living" as RoomId } : kid)),
+    kids: play.kids.map((kid) =>
+      kid.helpPhase
+        ? // Tucked-in kids stay asleep in the Bedroom until morning; everyone else returns to the Living Room.
+          { ...kid, helpPhase: undefined, room: (kid.asleep ? "bedroom" : "living") as RoomId }
+        : kid,
+    ),
   };
 }
 
@@ -257,9 +263,10 @@ export function finishWrongRoomFade(play: PlayState): PlayState {
 export function fulfillNeed(play: PlayState, kidId: string): PlayState {
   const kids = play.kids.map((kid) => {
     if (kid.id !== kidId || !kid.need) return kid;
-    // Every need fulfilled via Help sends the kid back to their fixed Living Room spot.
+    // Every daytime need fulfilled via Help sends the kid back to their fixed Living Room spot.
     // Sleep keeps asleep=true so the 11 PM bedtime check still counts it as done.
-    // The kid stays in the fulfillment room with Aelia for 3s, then fades out and returns to the Living Room.
+    // The kid stays in the fulfillment room with Aelia for 3s, then fades out; daytime needs return to the
+    // Living Room, while a tucked-in kid stays asleep in bed in the Bedroom until the next morning.
     if (kid.need === "sleep") return { ...kid, need: null, asleep: true, sleepFailed: false, helpPhase: "stay" as const };
     return { ...scheduleNeed({ ...kid, daytimeFailed: false }, play.minutes), helpPhase: "stay" as const };
   });

@@ -31,56 +31,73 @@ type Pose = {
 };
 
 
-const SLEEP_BEDROOM_SRC = "./assets/v4/images/lucy_sleep_3.jpg";
+/** Night Bedroom with n tucked-in kids asleep in bed (0 = the empty night Bedroom). */
+export function nightBedroomSrc(count: number): string {
+  const n = Math.max(0, Math.min(8, Math.round(count)));
+  return n === 0 ? nightSrc("bedroom") : `./rooms/night/bedroom_${n}.webp`;
+}
 
 /**
  * Room background with clock-driven lighting: the Day art underneath, the Option 2 Afternoon art
  * faded in by opacity from 5 to 6 PM, and the Option 2 Night art faded in by opacity from 8 to 9 PM.
  * Opacity only (GPU-composited), re-rendered every animation frame with the fractional game clock,
  * so the one-game-hour fades are smooth at 60 FPS and a room switch mid-fade shows the exact current blend.
- * The bedroom sleep artwork (shown while kids sleep) keeps its existing look and gets no lighting layers.
+ * Night Bedroom: the night layer shows bedroom_${n}.webp for the n kids tucked in. While a tucked-in kid
+ * fades out after Help, bedCrossfadeTo (> 0) adds the next filled image on top, fading 0 -> 1 over the
+ * same 1.6 s ease-in-out as the kid's fade-out (both images preloaded, so there is never a flash).
  */
 function RoomBackdrop({
   room,
-  sleepArt,
   lighting,
+  bedCount = 0,
+  bedCrossfadeTo = 0,
   className,
   animKey,
   onAnimationEnd,
 }: {
   room: RoomId;
-  sleepArt: boolean;
   lighting: RoomLighting;
+  bedCount?: number;
+  bedCrossfadeTo?: number;
   className?: string;
   animKey?: number;
   onAnimationEnd?: () => void;
 }) {
+  const bedroom = room === "bedroom";
   return (
     <div
       key={animKey}
       className={"room-bg-stack" + (className ? " " + className : "")}
       data-room={room}
+      data-bed-count={bedroom ? bedCount : undefined}
       onAnimationEnd={onAnimationEnd}
     >
-      <img className="room-bg" src={sleepArt ? SLEEP_BEDROOM_SRC : roomSrc(room)} alt="" draggable={false} />
-      {sleepArt ? null : (
-        <>
-          <img
-            className="room-bg room-light room-light-afternoon"
-            src={afternoonSrc(room)}
-            style={{ opacity: lighting.afternoon }}
-            alt=""
-            draggable={false}
-          />
-          <img
-            className="room-bg room-light room-light-night"
-            src={nightSrc(room)}
-            style={{ opacity: lighting.night }}
-            alt=""
-            draggable={false}
-          />
-        </>
-      )}
+      <img className="room-bg" src={roomSrc(room)} alt="" draggable={false} />
+      <img
+        className="room-bg room-light room-light-afternoon"
+        src={afternoonSrc(room)}
+        style={{ opacity: lighting.afternoon }}
+        alt=""
+        draggable={false}
+      />
+      <img
+        className="room-bg room-light room-light-night"
+        src={bedroom ? nightBedroomSrc(bedCount) : nightSrc(room)}
+        style={{ opacity: lighting.night }}
+        alt=""
+        draggable={false}
+        data-night-src={bedroom ? nightBedroomSrc(bedCount) : undefined}
+      />
+      {bedroom && bedCrossfadeTo > bedCount ? (
+        <img
+          key={"bed-fade-" + bedCrossfadeTo}
+          className="room-bg room-light room-light-night bedroom-bed-crossfade"
+          src={nightBedroomSrc(bedCrossfadeTo)}
+          alt=""
+          draggable={false}
+          data-night-src={nightBedroomSrc(bedCrossfadeTo)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -275,17 +292,14 @@ export default function RoomView({
     onModalChange(settingsOpen || formOpen);
   }, [settingsOpen, formOpen, onModalChange]);
 
-  const sleepingRef = useRef(false);
-  sleepingRef.current = room === "bedroom" && kids.some((kid) => kid.asleep && kid.room === "bedroom");
-
   const getArea = (): WalkArea | null => {
     const stage = stageRef.current;
     if (!stage) return null;
     const rect = stage.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
-    const key = room + "|" + sleepingRef.current + "|" + Math.round(rect.width) + "|" + Math.round(rect.height);
+    const key = room + "|" + Math.round(rect.width) + "|" + Math.round(rect.height);
     if (!areaRef.current || areaRef.current.key !== key) {
-      areaRef.current = { key, area: new WalkArea(zoneFor(room, sleepingRef.current), rect.width, rect.height) };
+      areaRef.current = { key, area: new WalkArea(zoneFor(room), rect.width, rect.height) };
     }
     return areaRef.current.area;
   };
@@ -432,7 +446,9 @@ export default function RoomView({
       ? [{ ...leavingKid, waiting: true as const, need: null, asleep: false, bed: -1, room: "checkin" as RoomId, settling: false, leaving: true, arriving: false, helpPhase: undefined, wrongFade: false }]
       : []),
     ...kids
-      .filter((kid) => (kid.room ?? "living") === room)
+      // Tucked-in kids stay asleep in bed for the rest of the night: never drawn standing anywhere once
+      // their post-Help fade-out has finished (they wake up in the Living Room next morning).
+      .filter((kid) => (kid.room ?? "living") === room && !(kid.asleep && !kid.helpPhase))
       .map((kid) => ({ ...kid, waiting: false as const, leaving: false, arriving: false })),
   ];
 
@@ -507,27 +523,31 @@ export default function RoomView({
     window.setTimeout(() => setSparkleToken(0), 3000);
   };
 
-  const sleeping = room === "bedroom" && kids.some((kid) => kid.asleep && kid.room === "bedroom");
+  // Night Bedroom beds: kids fully tucked in (post-Help fade finished) are counted in the background.
+  const bedCount = Math.min(8, kids.filter((kid) => kid.asleep && !kid.helpPhase).length);
+  // While a tucked-in kid fades out (1.6 s), the next filled-bed image crossfades in with it.
+  const bedCrossfadeTo = kids.some((kid) => kid.asleep && kid.helpPhase === "fade") ? Math.min(8, bedCount + 1) : 0;
   const lighting = roomLightingAt(minutes);
 
   return (
     <div className="room-screen" ref={stageRef} onPointerDown={walkToPointer}>
       <RoomBackdrop
         room={shownRoom}
-        sleepArt={sleeping && shownRoom === "bedroom"}
         lighting={lighting}
+        bedCount={bedCount}
+        bedCrossfadeTo={bedCrossfadeTo}
       />
       {fadingRoom ? (
         <RoomBackdrop
           room={fadingRoom}
-          sleepArt={fadingRoom === "bedroom" && kids.some((kid) => kid.asleep)}
           lighting={lighting}
+          bedCount={bedCount}
+          bedCrossfadeTo={bedCrossfadeTo}
           className="room-bg-fade"
           animKey={fadeToken}
           onAnimationEnd={() => setFadingRoom(null)}
         />
       ) : null}
-      {sleeping ? <div className="sleep-wash" aria-hidden="true" /> : null}
       {sparkleToken ? <HelpSparkles key={sparkleToken} /> : null}
       {/* Position via a full-stage anchor moved with a GPU-composited transform (percentages of the stage),
           instead of per-frame left/top layout, so walking renders smoothly at the display's 60 FPS. */}

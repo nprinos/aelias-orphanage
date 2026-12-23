@@ -62,7 +62,8 @@ function readPlay(value: unknown, stars: number, level: number): PlayState {
             // Older saves had no kid room: accepted kids live in the Living Room.
             settling: false,
             // Reload during the post-Help stay/fade: the kid lands in the Living Room.
-            room: kid.helpPhase || kid.wrongFade ? "living" : !kid.room || kid.room === "checkin" ? "living" : kid.room,
+            // Tucked-in kids stay in the Bedroom (asleep in bed) until morning.
+            room: kid.asleep ? "bedroom" : kid.helpPhase || kid.wrongFade ? "living" : !kid.room || kid.room === "checkin" ? "living" : kid.room,
             helpPhase: undefined,
             wrongFade: undefined,
           }))

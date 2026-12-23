@@ -51,20 +51,8 @@ const DAY: Record<RoomId, Zone> = {
   },
 };
 
-/** Night bedroom artwork (lucy_sleep_3.jpg) shown while kids sleep: same layout, different framing. */
-const BEDROOM_SLEEP: Zone = {
-  w: 520, h: 390,
-  floor: [[0.0, 0.70], [1.0, 0.70], [1.0, 1.0], [0.0, 1.0]],
-  obstacles: [
-    [[0.0, 0.5], [0.165, 0.5], [0.165, 0.875], [0.0, 0.875]], // left bookshelf
-    [[0.12, 0.5], [0.505, 0.5], [0.505, 0.795], [0.12, 0.80]], // left bunks
-    [[0.545, 0.5], [0.885, 0.5], [0.885, 0.81], [0.545, 0.80]], // right bunks
-    [[0.85, 0.5], [1.0, 0.5], [1.0, 0.89], [0.85, 0.89]], // right bookshelf
-  ],
-};
-
-export function zoneFor(room: RoomId, sleeping: boolean): Zone {
-  return room === "bedroom" && sleeping ? BEDROOM_SLEEP : DAY[room];
+export function zoneFor(room: RoomId): Zone {
+  return DAY[room];
 }
 
 /** Maps stage fractions (Aelia's feet) <-> image fractions for object-fit: cover, centered. */

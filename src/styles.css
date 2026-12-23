@@ -1170,7 +1170,16 @@ img {
   50% { transform: translateY(-10px); opacity: 1; }
 }
 
-.sleep-wash { display: none; }
+/* Night Bedroom tuck-in: the next filled-bed image fades in over the previous one, exactly matching the
+   tucked-in kid's 1.6 s ease-in-out fade-out after Help. */
+.bedroom-bed-crossfade {
+  pointer-events: none;
+  animation: bedroom-bed-crossfade 1.6s ease-in-out forwards;
+}
+@keyframes bedroom-bed-crossfade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 
 .map-button.is-arrival {
   animation: arrival-glow 1.2s ease-in-out infinite;
