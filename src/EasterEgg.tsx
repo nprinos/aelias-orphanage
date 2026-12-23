@@ -29,6 +29,23 @@ const FRAME_TAP = { x0: 838 / ENTRANCE_W, y0: 4 / ENTRANCE_H, x1: 926 / ENTRANCE
 
 export const EASTER_FADE_MS = 700;
 
+/** Photo shade colours (multiply): Day untouched, Aft Medium, Night Balanced. */
+const PHOTO_SHADE_DAY = [255, 255, 255] as const;
+const PHOTO_SHADE_AFTERNOON = [217, 199, 173] as const;
+const PHOTO_SHADE_NIGHT = [143, 148, 184] as const;
+
+/** Multiply tint for the family photo from roomLightingAt: mix Day -> Afternoon by lighting.afternoon,
+ *  then mix that result -> Night by lighting.night (afternoon stays 1 during 8-9 PM, so no dip back to Day). */
+export function photoShadeAt(lighting: RoomLighting): string {
+  const a = Math.max(0, Math.min(1, lighting.afternoon));
+  const n = Math.max(0, Math.min(1, lighting.night));
+  const rgb = PHOTO_SHADE_DAY.map((day, i) => {
+    const aft = day + (PHOTO_SHADE_AFTERNOON[i] - day) * a;
+    return Math.round(aft + (PHOTO_SHADE_NIGHT[i] - aft) * n);
+  });
+  return "rgb(" + rgb.join(", ") + ")";
+}
+
 /** Invisible tap target over the Entrance shelf frame, mapped with the same object-fit: cover math
  *  (CoverMap) as the room art, so it sits on the frame on 16:9 desktop and 4:3 iPad alike. */
 export function EntranceFrameHotspot({
@@ -153,18 +170,21 @@ export default function EasterEgg({ phase, lighting, sparkleToken, onTap, onFade
           alt=""
           draggable={false}
         />
-        <img
-          className="easter-egg-photo"
-          src={EASTER_PHOTO_SRC}
-          alt=""
-          draggable={false}
+        {/* Photo window: the untouched photo plus one multiply shade that follows roomLightingAt
+            (Day white, Afternoon rgb(217,199,173) 6-8 PM, Night rgb(143,148,184) 9 PM-midnight).
+            The wrap isolates the multiply so it only tints the photo, never the wood frame. */}
+        <div
+          className="easter-egg-photo-wrap"
           style={{
             left: (PHOTO.x / ART_W) * 100 + "%",
             top: (PHOTO.y / ART_H) * 100 + "%",
             width: (PHOTO.w / ART_W) * 100 + "%",
             height: (PHOTO.h / ART_H) * 100 + "%",
           }}
-        />
+        >
+          <img className="easter-egg-photo" src={EASTER_PHOTO_SRC} alt="" draggable={false} />
+          <div className="easter-egg-photo-shade" style={{ backgroundColor: photoShadeAt(lighting) }} />
+        </div>
       </div>
       {sparkleToken && !sparklesDone ? <HelpSparkles key={sparkleToken} /> : null}
     </div>
