@@ -1671,8 +1671,6 @@ img {
 
 /* Every need bubble is a simple single tap target (never a long press). */
 .need-bubble-hit.is-tappable { cursor: pointer; pointer-events: auto; touch-action: manipulation; }
-/* 11:30 PM+ missed-bedtime sad-face bubble: looks like a need bubble but does nothing when tapped. */
-.need-bubble-hit.is-inert { cursor: default; pointer-events: auto; touch-action: manipulation; }
 .kid-actor .kid-body { touch-action: manipulation; }
 
 /* Accept: kid fades out of the Check-in Entrance (~0.9s). */

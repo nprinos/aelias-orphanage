@@ -18,7 +18,7 @@ import {
   type KidState,
   type NeedType,
 } from "./game";
-import { kidIdleLine, kidLine } from "./kidDialogue";
+import { kidIdleLine, kidLine, kidMissedBedtimeLine } from "./kidDialogue";
 import { playKidLaugh, playSfx } from "./sfx";
 import { characterSrc, roomSrc, type RoomId, type SettingsState } from "./types";
 import { afternoonSrc, nightSrc, roomLightingAt, type RoomLighting } from "./roomLighting";
@@ -448,6 +448,12 @@ export default function RoomView({
       openSpeech({ kidId: kid.id, text: kidLine(kid, ARRIVAL_NEED), canHelp: false });
       return;
     }
+    // From 11:30 PM, an accepted kid who is still not tucked in has the sad-face bubble: tapping the kid
+    // shows their personality's missed-bedtime line, with no Help button (tapping the bubble does the same).
+    if (kid.need === "sleep" && !kid.asleep && minutes >= ELEVEN_THIRTY_PM) {
+      openSpeech({ kidId: kid.id, text: kidMissedBedtimeLine(kid), canHelp: false });
+      return;
+    }
     if (kid.need) {
       // Has a need: a sentence about that need, based on the kid's character.
       openSpeech({ kidId: kid.id, text: kidLine(kid, kid.need), canHelp: false });
@@ -460,7 +466,7 @@ export default function RoomView({
   // A single tap on an accepted kid's need bubble.
   const tapNeedBubble = (kid: KidState) => {
     if (!kid.need || kid.settling) return;
-    // The 11:30 PM+ sad-face bubble is inert: no map, no Help, no wrong-room notice, no star change.
+    // Safety guard: from 11:30 PM+ the sad-face bubble never opens the map, Help or the wrong-room notice.
     if (kid.need === "sleep" && !kid.asleep && minutes >= ELEVEN_THIRTY_PM) return;
     const helpRoom = NEED_ROOM[kid.need];
     if (!helpRoom) return;
@@ -563,19 +569,23 @@ export default function RoomView({
             {kid.need && !kid.leaving && !kid.helpPhase && !kid.wrongFade ? (
               (() => {
                 // From 11:30 PM until midnight, an accepted kid who still isn't tucked in shows the sad-face
-                // bubble instead of Sleepy. It looks like a need bubble but is completely non-interactive.
+                // bubble instead of Sleepy. Tapping it opens the same missed-bedtime speech line as tapping the kid.
                 const missedBedtime =
                   !kid.waiting && kid.need === "sleep" && !kid.asleep && minutes >= ELEVEN_THIRTY_PM;
                 if (missedBedtime) {
                   return (
                     <div
-                      className="need-bubble-hit is-inert"
+                      className="need-bubble-hit is-tappable is-missed-bedtime"
                       data-kid={kid.id}
                       data-missed-bedtime="true"
+                      role="button"
                       aria-label={kid.name + " missed bedtime"}
                       onPointerDown={(event) => event.stopPropagation()}
-                      onPointerUp={(event) => event.stopPropagation()}
-                      onClick={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        // Same text-only missed-bedtime line as tapping the kid; never Help, map, room change or stars.
+                        event.stopPropagation();
+                        openSpeech({ kidId: kid.id, text: kidMissedBedtimeLine(kid), canHelp: false });
+                      }}
                     >
                       <NeedBubble need={kid.need} sad />
                     </div>

@@ -97,6 +97,23 @@ export const KID_IDLE_LINES: Record<Personality, [string, string, string]> = {
   ],
 };
 
+/**
+ * 11:30 PM+ missed-bedtime lines: shown when the kid (not the sad-face bubble) is tapped after 11:30 PM
+ * while still not tucked in. One per personality, in that kid's own voice. Text only (zero voiceovers).
+ */
+export const KID_MISSED_BEDTIME_LINES: Record<Personality, string> = {
+  happy: "*Yawn*... I waited up for you, Aelia, but it got so late. I didn't get tucked in tonight...",
+  shy: "Um... I waited for you to tuck me in, but... it took too long. It's okay... *yawn*...",
+  curious: "*Yawn*... I kept wondering when you'd come tuck me in. I guess it got too late tonight...",
+  playful: "Aww, Aelia! I stayed up and stayed up, but bedtime zoomed right past. No tuck-in for me... *yawn*",
+  calm: "*Yawn*... I waited quietly, but bedtime passed before you tucked me in. Maybe tomorrow night.",
+};
+
+export function kidMissedBedtimeLine(kid: Pick<KidProfile, "personality">): string {
+  const personality: Personality = kid.personality in KID_MISSED_BEDTIME_LINES ? kid.personality : "happy";
+  return KID_MISSED_BEDTIME_LINES[personality];
+}
+
 const lastIdleIndex = new Map<string, number>();
 
 export function kidIdleLine(kid: Pick<KidProfile, "personality"> & { id?: string }): string {
