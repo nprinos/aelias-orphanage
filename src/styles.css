@@ -712,6 +712,14 @@ img {
 }
 
 /* Full-stage positioning layer for Aelia: translated by the walk position (composited, no layout per frame). */
+/* Shared layer for Aelia + kids (2026-12-23): front-to-back depth sorting by feet Y happens inside it. */
+.room-actors {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
 .room-walker-anchor {
   position: absolute;
   inset: 0;
@@ -1074,6 +1082,7 @@ img {
   padding: 0;
   border: 0;
   background: transparent;
+  pointer-events: auto; /* .room-actors lets taps through to the floor; kids stay tappable */
   transform: translate(-50%, -100%);
 }
 
@@ -1658,7 +1667,7 @@ img {
 .nkf-btn::before { content: ""; position: absolute; left: -4px; right: -4px; top: -22px; bottom: -22px; }
 .nkf-close::before { content: ""; position: absolute; inset: -41px; border-radius: 50%; }
 
-/* GB-88: gentle, visible idle breathing for the kids (middle ground). Aelia's idle breathing was removed later (see below). */
+/* GB-88: gentle, visible idle breathing for the kids AND Aelia (middle ground). */
 @keyframes lucy-breathe {
   0%, 100% { transform: scaleY(1) translateY(0); }
   50% { transform: scaleY(1.015) translateY(-1.5px); }
@@ -1667,11 +1676,10 @@ img {
 .kid-actor .kid-body img {
   animation: lucy-breathe 3.2s ease-in-out infinite;
 }
-/* Aelia stands and walks with no idle breathing: a running transform animation keeps a
-   compositing layer that resamples the 1x sprite on DPR 1 screens and blurs her. */
+/* Aelia's gentle idle breathing restored (2026-12-23, Niko): exactly the kids' lucy-breathe curve and timing. */
 .room-walker img {
   transform-origin: 50% 100%;
-  animation: none;
+  animation: lucy-breathe 3.2s ease-in-out infinite;
 }
 .room-walker.is-walking img {
   animation: none;

@@ -480,6 +480,9 @@ export default function RoomView({
       .map((kid) => ({ ...kid, waiting: false as const, leaving: false, arriving: false })),
   ];
 
+  // Depth by feet baseline Y (stage fraction): lower on screen = closer to the camera = drawn on top.
+  // Values 1000..2000 stay inside the .room-actors layer (z-index 3), below the HUD (5) and dialogue (7).
+  const depthZFor = (feetY: number) => 1000 + Math.round(Math.min(1, Math.max(0, feetY)) * 1000);
   const kidSpot = (kid: { id: string; waiting: boolean; room?: RoomId }, index: number): { x: number; y: number } => {
     if (kid.waiting || kid.room === "checkin") return { x: CHECKIN_SPOT, y: 0.86 };
     if ((kid.room ?? "living") === "living") return livingSpot(kid.id, index);
@@ -614,11 +617,14 @@ export default function RoomView({
           }}
         />
       ) : null}
+      {/* Front-to-back depth sorting layer: holds Aelia and every kid, so their feet-Y z-index values only
+          compete with each other and never rise above the HUD, speech cards or modals. */}
+      <div className="room-actors">
       {/* Position via a full-stage anchor moved with a GPU-composited transform (percentages of the stage),
           instead of per-frame left/top layout, so walking renders smoothly at the display's 60 FPS. */}
       <div
         className="room-walker-anchor"
-        style={{ transform: `translate3d(${renderPose.x * 100}%, ${renderPose.y * 100}%, 0)` }}
+        style={{ transform: `translate3d(${renderPose.x * 100}%, ${renderPose.y * 100}%, 0)`, zIndex: depthZFor(renderPose.y) }}
         aria-hidden="true"
       >
         <div
@@ -642,7 +648,7 @@ export default function RoomView({
             : kid.arriving
               ? " is-arriving-in"
               : "";
-        const depthZ = (kid.room ?? "living") === "living" && spot.y < 0.82 ? 2 : 3;
+        const depthZ = depthZFor(spot.y);
         return (
           <div
             key={kid.id}
@@ -717,6 +723,7 @@ export default function RoomView({
           </div>
         );
       })}
+      </div>
 
       {wrongRoomMsg && !speech && !formOpen && !mapOpen
         ? (() => {

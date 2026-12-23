@@ -10,6 +10,9 @@ import type { RoomId } from "./types";
  * On 2026-12-23 every room's walkable zone was shrunk by 25% in area: each polygon was scaled toward its area
  * centroid by sqrt(0.75); in checkin, bedroom and playroom a concave corner poked outside the original zone, so
  * those were clipped to the original zone and the scale nudged slightly so the area stays 25% smaller.
+ * On 2026-12-23 (Niko) the TOP edge of the walkable zone was pulled down to y 0.755 in checkin, living, kitchen,
+ * bathroom and playroom so the main character's full head stays on screen; bedroom (0.78154) and library (0.76136)
+ * were already lower. Everything below y 0.755 is unchanged, so left/right and bottom edges are exactly as before.
  */
 export type Pt = [number, number];
 export type Zone = { w: number; h: number; floor: Pt[]; obstacles: Pt[][] };
@@ -23,17 +26,17 @@ const DAY: Record<RoomId, Zone> = {
     // centered on her feet) stays clear of the left side of the check-in desk (desk left edge x ~0.438).
     // Also notched the strip in front of the desk's left end (x 0.345..0.50, y 0.70846..0.782) so a tap next to the
     // desk's left side no longer lands her feet on the top edge there; the notch bottom stays above every default spawn.
-    floor: [[0.20144, 0.60228], [0.34500, 0.60228], [0.34500, 0.78200], [0.50000, 0.78200], [0.50000, 0.70846], [0.78790, 0.70846], [0.78790, 0.93211], [0.20208, 0.93211], [0.20208, 0.71411], [0.20144, 0.71411]],
+    floor: [[0.345, 0.755], [0.345, 0.782], [0.5, 0.782], [0.5, 0.755], [0.7879, 0.755], [0.7879, 0.93211], [0.20208, 0.93211], [0.20208, 0.755]],
     obstacles: [],
   },
   living: {
     w: 1280, h: 720,
-    floor: [[0.20691, 0.70868], [0.79236, 0.70868], [0.79236, 0.93195], [0.20691, 0.93195]],
+    floor: [[0.79236, 0.755], [0.79236, 0.93195], [0.20691, 0.93195], [0.20691, 0.755]],
     obstacles: [],
   },
   kitchen: {
     w: 1280, h: 720,
-    floor: [[0.36636, 0.74044], [0.76406, 0.74044], [0.76406, 0.80133], [0.79959, 0.80133], [0.79959, 0.93439], [0.76406, 0.93439], [0.76406, 0.93552], [0.21350, 0.93552], [0.21350, 0.84079], [0.36636, 0.84079]],
+    floor: [[0.76406, 0.755], [0.76406, 0.80133], [0.79959, 0.80133], [0.79959, 0.93439], [0.76406, 0.93439], [0.76406, 0.93552], [0.2135, 0.93552], [0.2135, 0.84079], [0.36636, 0.84079], [0.36636, 0.755]],
     obstacles: [],
   },
   bedroom: {
@@ -43,12 +46,12 @@ const DAY: Record<RoomId, Zone> = {
   },
   bathroom: {
     w: 1280, h: 720,
-    floor: [[0.43350, 0.71530], [0.56797, 0.71530], [0.56797, 0.76041], [0.79314, 0.76041], [0.79314, 0.94083], [0.20833, 0.94083], [0.20833, 0.76041], [0.43350, 0.76041]],
+    floor: [[0.56797, 0.755], [0.56797, 0.76041], [0.79314, 0.76041], [0.79314, 0.94083], [0.20833, 0.94083], [0.20833, 0.76041], [0.4335, 0.76041], [0.4335, 0.755]],
     obstacles: [],
   },
   playroom: {
     w: 1280, h: 720,
-    floor: [[0.26823, 0.58576], [0.48389, 0.58576], [0.48389, 0.60156], [0.48517, 0.60156], [0.48517, 0.62410], [0.79345, 0.62410], [0.79345, 0.93084], [0.20415, 0.93084], [0.20415, 0.62410], [0.26823, 0.62410]],
+    floor: [[0.79345, 0.755], [0.79345, 0.93084], [0.20415, 0.93084], [0.20415, 0.755]],
     obstacles: [],
   },
   library: {
