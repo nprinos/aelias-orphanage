@@ -273,12 +273,12 @@ function rampPiano(to: number, seconds: number): void {
 
 /** Option 2 (17.5 s) soundtrack timeline, measured from the approved video (seconds of video time). */
 const NIGHT_FADE_OUT_END_S = 5.0; // piano + birds fade out over the first 5 s (dark starry night)
-const NIGHT_OWL_AT_S = 5.2; // owl hoots in the dark night (video owl: 5.22 s to 7.25 s)
+const NIGHT_OWL_AT_S = 5.2; // owl hoots in the dark night; the Great Horned Owl clip is 4.13 s, so it ends ~9.33 s, before the morning birds fade in at 10.5 s
 const NIGHT_BIRDS_IN_START_S = 10.5; // morning birds fade back in as morning arrives
 const NIGHT_BIRDS_IN_END_S = 12.5;
 const NIGHT_PIANO_IN_START_S = 12.75; // piano fades back in during the morning
 const NIGHT_PIANO_IN_END_S = 15.0;
-/** Standalone owl sound for the dark starry night. Swap this one file when a new owl is chosen. */
+/** Standalone owl sound for the dark starry night: Great Horned Owl (Option 1, chosen by Nikos). Credit: "Bubo virginianus - Great Horned Owl XC450919" by Michael & Katie LaTour, CC BY-SA 4.0 (see public/audio/CREDITS.txt). */
 export const NIGHT_OWL_SRC = "./audio/night_owl.mp3";
 
 let nightActive = false;
