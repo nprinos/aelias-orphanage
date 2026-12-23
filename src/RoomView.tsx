@@ -21,7 +21,7 @@ import {
 } from "./game";
 import { kidIdleLine, kidLine, kidMissedBedtimeLine } from "./kidDialogue";
 import { playKidLaugh, playSfx } from "./sfx";
-import { characterSrc, roomSrc, type RoomId, type SettingsState } from "./types";
+import { characterSrc, characterSrcSet, roomSrc, type RoomId, type SettingsState } from "./types";
 import { afternoonSrc, nightSrc, roomLightingAt, type RoomLighting } from "./roomLighting";
 import { WalkArea, zoneFor, type Pt } from "./walkable";
 import EasterEgg, { EASTER_EGG_SOURCES, EntranceFrameHotspot } from "./EasterEgg";
@@ -624,7 +624,7 @@ export default function RoomView({
             transform: `translate(-50%, -100%) scaleX(${renderPose.facing})`,
           }}
         >
-          <img src={characterSrc(characterId)} alt="" draggable={false} />
+          <img src={characterSrc(characterId)} srcSet={characterSrcSet(characterId)} alt="" draggable={false} />
         </div>
       </div>
 

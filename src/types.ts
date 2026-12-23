@@ -44,6 +44,17 @@ export function characterSrc(id: number): string {
   return `./chars/char_${String(safe).padStart(2, "0")}.png`;
 }
 
+/** 1x (526 px tall) Lanczos downscale of the sharpened sprite, for standard non-Retina screens. */
+export function characterSrc1x(id: number): string {
+  const safe = Math.min(CHARACTER_COUNT, Math.max(1, id));
+  return `./chars/char_${String(safe).padStart(2, "0")}_1x.png`;
+}
+
+/** Density srcset: DPR 1 screens get the 526 px 1x sprite, Retina keeps the full sharpened sprite. */
+export function characterSrcSet(id: number): string {
+  return `${characterSrc1x(id)} 1x, ${characterSrc(id)} 2x`;
+}
+
 export function portraitSrc(id: number): string {
   const safe = Math.min(CHARACTER_COUNT, Math.max(1, id));
   return `./chars/portrait_${String(safe).padStart(2, "0")}.png`;
