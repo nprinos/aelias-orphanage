@@ -1971,3 +1971,59 @@ img {
   pointer-events: none;
 }
 .easter-egg .help-sparkles { z-index: 3; }
+
+/* iPad / iPhone (App Store WKWebView & Safari): no rubber-band bounce, no text selection or long-press callout. */
+html,
+body {
+  height: 100dvh;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Landscape phones are wider than the 16:9 room art, so object-fit: cover cropped the top of the
+   Check-in Entrance (the Easter egg picture frame). Show the whole 16:9 stage instead, centred,
+   with the same warm backdrop at the sides. Viewports 16:9 or taller (desktop, iPad) are unchanged. */
+@media (orientation: landscape) and (min-aspect-ratio: 9/5) {
+  .room-layer .room-screen {
+    left: 50%;
+    top: 50%;
+    right: auto;
+    bottom: auto;
+    width: min(100vw, calc(100dvh * 16 / 9));
+    height: min(100dvh, calc(100vw * 9 / 16));
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Portrait phones: the landscape rooms, map and dialogue cannot fit a tall narrow screen,
+   so ask the player to rotate instead of showing a clipped, partly unreachable layout. */
+.rotate-hint { display: none; }
+@media (orientation: portrait) and (max-width: 600px) {
+  .rotate-hint {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+    background: #f6dfbb;
+    color: #5a3921;
+    text-align: center;
+    font-size: 28px;
+    line-height: 1.25;
+  }
+  .rotate-hint-icon {
+    width: 64px;
+    height: 96px;
+    border: 5px solid #5a3921;
+    border-radius: 12px;
+    background: #fff6e6;
+    transform: rotate(90deg);
+    margin: 16px 0;
+  }
+}

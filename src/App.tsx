@@ -736,6 +736,10 @@ export default function App() {
           />
         </div>
       ) : null}
+      <div className="rotate-hint" role="status">
+        <div className="rotate-hint-icon" aria-hidden="true" />
+        <div>Please turn your device sideways to play Aelia&apos;s Orphanage.</div>
+      </div>
     </div>
   );
 }

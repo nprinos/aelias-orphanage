@@ -219,8 +219,13 @@ export default function RoomView({
 
   // Leaving the room (Settings → Back to Title → New Game) must close Settings and the map
   // so they are not still open when the player returns to the Living Room.
+  // The Entrance Easter egg photo is closed too, so it never stays open over the midnight-to-morning
+  // transition or the next morning's Living Room.
   useEffect(() => {
     if (interactive) return;
+    setEggPhase("closed");
+    setEggSparkleToken(0);
+    eggTapsRef.current = 0;
     setSettingsOpen(false);
     setMapOpen(false);
     setFormOpen(false);
