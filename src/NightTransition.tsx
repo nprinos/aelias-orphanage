@@ -1,102 +1,99 @@
-import { useEffect, useRef } from "react";
-import { holdBackgroundMusicForNightVideo, playNightVideoSoundtrackFallback, stopNightVideoSoundtrackFallback } from "./audio";
+import { useEffect, useRef, useState } from "react";
+import { beginNightMusic, endNightMusic, preloadNightOwl, updateNightMusic } from "./audio";
 
 export const MIDNIGHT_VIDEO_SRC = "./video/midnight_transition.mp4";
+export const MIDNIGHT_POSTER_SRC = "./video/midnight_transition_poster.jpg";
 /** Option 2 midnight-to-morning video length (17.5 s). */
 export const MIDNIGHT_VIDEO_MS = 17500;
 
 type NightTransitionProps = {
-  /** Game Sound toggle off or Volume at 0: the video plays silent too. */
-  muted: boolean;
-  /** Game Volume slider (0..1), applied to the video soundtrack. */
-  volume: number;
   /** Called once when the video has finished (or failed), so the game can move on to morning. */
   onFinished: () => void;
+  /** Called once the night exterior picture (poster / first video frame) is painted, so the layer can fade in. */
+  onPictureReady: () => void;
 };
 
 /**
- * Midnight-to-morning: the approved Option 2 60 FPS video (17.5 s) with its own soundtrack
- * (piano + birds fade out, soft owl in the dark night, morning birds, piano fades back in).
+ * Midnight-to-morning: the approved Option 2 60 FPS video (17.5 s), always muted. The video's baked-in
+ * soundtrack is never played: the live game piano + birds keep playing and follow the video clock
+ * (fade out over the first 5 s, owl in the dark night from ./audio/night_owl.mp3, morning birds and
+ * piano fade back in), all through the game's Web Audio engine with the Sound toggle and Volume.
+ * A decoded poster image (the starry night exterior, identical to frame 1) sits on top of the video
+ * until the video has painted its first frame, so the layer never shows an empty / blue video box.
  * No owl / rooster still images and no rooster sound.
  */
-export default function NightTransition({ muted, volume, onFinished }: NightTransitionProps) {
+export default function NightTransition({ onFinished, onPictureReady }: NightTransitionProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const finishedRef = useRef(false);
-  const heldRef = useRef(false);
   const onFinishedRef = useRef(onFinished);
   onFinishedRef.current = onFinished;
-  const soundRef = useRef({ muted, volume });
-  soundRef.current = { muted, volume };
+  const onPictureReadyRef = useRef(onPictureReady);
+  onPictureReadyRef.current = onPictureReady;
+  const [posterReady, setPosterReady] = useState(false);
+  const [videoPainted, setVideoPainted] = useState(false);
 
-  const applySound = (video: HTMLVideoElement) => {
-    const s = soundRef.current;
-    video.muted = s.muted || s.volume <= 0 || video.dataset.silentFallback === "1";
-    video.volume = Math.max(0, Math.min(1, s.volume));
-  };
-
-  // Live Sound toggle / Volume changes while the video is playing.
   useEffect(() => {
-    const video = videoRef.current;
-    if (video) applySound(video);
-  }, [muted, volume]);
+    if (posterReady) onPictureReadyRef.current();
+  }, [posterReady]);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     let cancelled = false;
+    let raf = 0;
+    let began = false;
+    preloadNightOwl();
 
-    const holdMusic = () => {
-      if (heldRef.current) return;
-      heldRef.current = true;
-      // The video carries its own piano fade-out: silence the game music so the piano never doubles.
-      holdBackgroundMusicForNightVideo();
-    };
     const finish = () => {
       if (finishedRef.current || cancelled) return;
       finishedRef.current = true;
       onFinishedRef.current();
     };
-    const onPlaying = () => holdMusic();
 
-    video.addEventListener("playing", onPlaying);
-    video.addEventListener("ended", finish);
-    applySound(video);
+    // Follow the video clock every animation frame: stem fades + owl timing.
+    const follow = () => {
+      if (cancelled || finishedRef.current) return;
+      if (!video.paused && !video.ended) {
+        if (!began && video.currentTime > 0) {
+          began = true;
+          beginNightMusic();
+        }
+        if (began) updateNightMusic(video.currentTime);
+        if (video.currentTime > 0) setVideoPainted(true);
+      }
+      raf = window.requestAnimationFrame(follow);
+    };
+    raf = window.requestAnimationFrame(follow);
+
+    const onEnded = () => {
+      updateNightMusic(MIDNIGHT_VIDEO_MS / 1000);
+      finish();
+    };
+    video.addEventListener("ended", onEnded);
+    video.muted = true;
     try {
-      video.currentTime = 0;
+      if (video.currentTime !== 0) video.currentTime = 0;
     } catch {
       /* ignore */
     }
     const attempt = video.play();
     if (attempt) {
-      attempt.catch(async () => {
+      attempt.catch(() => {
         if (cancelled) return;
-        // Sound playback refused (autoplay policy): play the picture muted and, unless the game is
-        // muted, play the same soundtrack through the already-unlocked Web Audio context.
-        video.dataset.silentFallback = "1";
-        video.muted = true;
-        try {
-          await video.play();
-        } catch {
-          finish();
-          return;
-        }
-        if (cancelled) return;
-        holdMusic();
-        const s = soundRef.current;
-        if (!s.muted && s.volume > 0) void playNightVideoSoundtrackFallback(MIDNIGHT_VIDEO_SRC, s.volume);
+        finish();
       });
     }
 
     return () => {
       cancelled = true;
-      video.removeEventListener("playing", onPlaying);
-      video.removeEventListener("ended", finish);
+      window.cancelAnimationFrame(raf);
+      video.removeEventListener("ended", onEnded);
       try {
         video.pause();
       } catch {
         /* ignore */
       }
-      stopNightVideoSoundtrackFallback();
+      endNightMusic();
     };
   }, []);
 
@@ -106,12 +103,36 @@ export default function NightTransition({ muted, volume, onFinished }: NightTran
         ref={videoRef}
         className="story-art night-video"
         src={MIDNIGHT_VIDEO_SRC}
-        poster="./video/midnight_transition_poster.jpg"
+        poster={MIDNIGHT_POSTER_SRC}
         playsInline
         preload="auto"
-        muted={muted}
+        muted
         disablePictureInPicture
         disableRemotePlayback
+      />
+      <img
+        className={`night-poster${videoPainted ? " is-hidden" : ""}`}
+        src={MIDNIGHT_POSTER_SRC}
+        alt=""
+        draggable={false}
+        ref={(img) => {
+          if (img && img.complete && img.naturalWidth > 0) {
+            if (typeof img.decode === "function") {
+              img.decode().then(() => setPosterReady(true)).catch(() => setPosterReady(true));
+            } else {
+              setPosterReady(true);
+            }
+          }
+        }}
+        onError={() => setPosterReady(true)}
+        onLoad={(event) => {
+          const img = event.currentTarget;
+          if (typeof img.decode === "function") {
+            img.decode().then(() => setPosterReady(true)).catch(() => setPosterReady(true));
+          } else {
+            setPosterReady(true);
+          }
+        }}
       />
     </div>
   );

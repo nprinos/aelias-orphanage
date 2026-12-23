@@ -17,6 +17,8 @@ export function preloadGameArt(): Promise<void> {
   if (!preloadPromise) {
     const sources = [
       "./title/title_norays.png",
+      // Starry night exterior (frame 1 of the midnight video), decoded before midnight so it never pops.
+      "./video/midnight_transition_poster.jpg",
       "./avatar/bg_bedroom.jpg",
       "./map/map_icon_opt2.png",
       "./map/map_expanded_bg.png",
@@ -40,5 +42,7 @@ export function preloadGameArt(): Promise<void> {
   }
   // Warm the browser cache with the midnight-to-morning video (~10 MB) so it starts on its first frame.
   void fetch("./video/midnight_transition.mp4").catch(() => undefined);
+  // Warm the owl sound for the dark starry night.
+  void fetch("./audio/night_owl.mp3").catch(() => undefined);
   return preloadPromise;
 }

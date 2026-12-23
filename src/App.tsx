@@ -10,7 +10,7 @@ import {
   configureAudio,
   fadeOutPianoForGameOver,
   isAudioPlaying,
-  releaseBackgroundMusicAfterNightVideo,
+  endNightMusic,
   restorePiano,
   tryStartAudio,
   unlockAudioFromGesture,
@@ -49,6 +49,8 @@ import {
 } from "./types";
 
 const CROSSFADE_MS = 500;
+/** Slow crossfade between the current room and the midnight-to-morning night exterior (both ways). */
+const NIGHT_CROSSFADE_MS = 1400;
 /** Slow, gentle fade into Game Over when the stars run out. */
 const GAMEOVER_FADE_MS = 1700;
 
@@ -96,6 +98,8 @@ export default function App() {
   const [slowFade, setSlowFade] = useState(false);
   const [roomModal, setRoomModal] = useState(false);
   const [nightPhase, setNightPhase] = useState<"video" | "none">("none");
+  /** Night exterior picture painted: the night layer may fade in over the still-visible room. */
+  const [nightPictureReady, setNightPictureReady] = useState(false);
   const [pendingLevelGlow, setPendingLevelGlow] = useState(false);
   const [starFlash, setStarFlash] = useState(false);
   const [arrivalAlert, setArrivalAlert] = useState(false);
@@ -213,6 +217,7 @@ export default function App() {
     screenRef.current = next;
     const slow = next === "gameover";
     setSlowFade(slow);
+    const nightFade = next === "night" || from === "night";
     void (async () => {
       if (next === "characters" || next === "room" || next === "letter") await waitForCharacters();
       const resumeScreen = next === "title" ? (from === "characters" ? "characters" : from === "letter" ? "letter" : "room") : next;
@@ -221,7 +226,7 @@ export default function App() {
       setScreen(next);
       screenRef.current = next;
       setLeaving(from);
-      await wait(slow ? GAMEOVER_FADE_MS : CROSSFADE_MS);
+      await wait(slow ? GAMEOVER_FADE_MS : nightFade ? NIGHT_CROSSFADE_MS + 100 : CROSSFADE_MS);
       if (from === "title") setTitleMounted(false);
       setLeaving(null);
       setSlowFade(false);
@@ -243,7 +248,8 @@ export default function App() {
     if (!nightStartedRef.current || nightDoneRef.current) return;
     nightDoneRef.current = true;
     clearNightTimers();
-    releaseBackgroundMusicAfterNightVideo();
+    // The live piano + birds are already back at full level by the end of the video: just make sure.
+    endNightMusic();
     const latest = gameRef.current;
     if (latest.play.day >= 10) {
       nightStartedRef.current = false;
@@ -274,6 +280,7 @@ export default function App() {
     nightStartedRef.current = true;
     nightDoneRef.current = false;
     clearNightTimers();
+    setNightPictureReady(false);
     setNightPhase("video");
     goToRef.current("night", { ...current, screen: "night" });
     // Safety net: if the video never starts or stalls, still silence nothing extra and move on to morning.
@@ -601,10 +608,16 @@ export default function App() {
 
   const layer = (name: Screen, visible: boolean, interactive: boolean) =>
     `screen-layer ${name}-layer ${visible ? "is-visible" : ""} ${leaving === name ? "is-leaving" : ""} ${interactive ? "is-active" : ""}${
+      name === "room" && nightUnderlay ? " night-underlay" : ""
+    }${name === "night" && nightPictureReady ? " night-picture-ready" : ""}${
       slowFade && name === "gameover" ? " slow-fade-in" : ""
     }${slowFade && leaving === name ? " slow-fade-out" : ""}`;
 
-  const roomVisible = screen === "room" || leaving === "room";
+  // Midnight: keep the current room fully visible underneath while the night exterior crossfades in over it
+  // (and underneath while the morning exterior crossfades out into the Living Room), so nothing empty shows.
+  const nightUnderlay =
+    nightPhase !== "none" && (screen === "night" || leaving === "night" || leaving === "room");
+  const roomVisible = screen === "room" || leaving === "room" || nightUnderlay;
   const roomInteractive = screen === "room" && leaving === null;
   const charactersVisible = screen === "characters" || leaving === "characters";
   const charactersInteractive = screen === "characters" && leaving === null;
@@ -700,11 +713,7 @@ export default function App() {
       </div>
       {nightPhase !== "none" ? (
         <div className={layer("night", screen === "night" || leaving === "night", false)}>
-          <NightTransition
-            muted={!settings.soundOn || settings.volume <= 0}
-            volume={settings.volume}
-            onFinished={finishNight}
-          />
+          <NightTransition onFinished={finishNight} onPictureReady={() => setNightPictureReady(true)} />
         </div>
       ) : null}
       {titleMounted ? (

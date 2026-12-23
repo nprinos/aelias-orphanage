@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import AnalogClock from "./AnalogClock";
 import AvatarHud from "./AvatarHud";
 import KidDialogue from "./KidDialogue";
@@ -22,23 +22,6 @@ import { playKidLaugh, playSfx } from "./sfx";
 import { characterSrc, roomSrc, type RoomId, type SettingsState } from "./types";
 import { afternoonSrc, nightSrc, roomLightingAt, type RoomLighting } from "./roomLighting";
 import { WalkArea, zoneFor, type Pt } from "./walkable";
-import {
-  ANCHOR_FX,
-  ANCHOR_FY,
-  CELL_H,
-  CELL_W,
-  FRAMES_PER_SHEET,
-  IDLE_FRAME,
-  SHEET_COLS,
-  SHEET_ROWS,
-  WALK_DIRS,
-  WALK_FPS,
-  WALK_FRAMES,
-  preloadWalkSheets,
-  walkMeta,
-  walkSheetSrc,
-  type WalkDir,
-} from "./walkSprites";
 
 type Pose = {
   x: number;
@@ -165,16 +148,6 @@ export default function RoomView({
   const [renderPose, setRenderPose] = useState(pose);
   const [walking, setWalking] = useState(false);
   const walkingRef = useRef(false);
-  // 4-direction 60 FPS walk sprites: driven directly on the DOM from the movement rAF loop.
-  const spriteBoxRef = useRef<HTMLDivElement>(null);
-  const layerRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const sheetsReadyRef = useRef(0);
-  const [sheetsReadyId, setSheetsReadyId] = useState(0);
-  const walkDirRef = useRef<WalkDir>(pose.facing === -1 ? "left" : "down");
-  const walkClockRef = useRef(0);
-  const shownFrameRef = useRef("");
-  const characterIdRef = useRef(characterId);
-  characterIdRef.current = characterId;
   const [mapOpen, setMapOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -301,26 +274,6 @@ export default function RoomView({
     onModalChange(settingsOpen || formOpen);
   }, [settingsOpen, formOpen, onModalChange]);
 
-  // Preload + decode the selected avatar's 8 walk sheets (4 directions x 2) before showing them,
-  // so the first step never flashes or shows a blank frame.
-  useEffect(() => {
-    let cancelled = false;
-    setSheetsReadyId(0);
-    sheetsReadyRef.current = 0;
-    shownFrameRef.current = "";
-    preloadWalkSheets(characterId)
-      .then(() => {
-        if (cancelled) return;
-        sheetsReadyRef.current = characterId;
-        shownFrameRef.current = "";
-        setSheetsReadyId(characterId);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [characterId]);
-
   const sleepingRef = useRef(false);
   sleepingRef.current = room === "bedroom" && kids.some((kid) => kid.asleep && kid.room === "bedroom");
 
@@ -343,7 +296,6 @@ export default function RoomView({
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      const before = poseRef.current;
       const keys = keysRef.current;
       let dx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       let dy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
@@ -428,66 +380,11 @@ export default function RoomView({
         setWalking(false);
         onPoseChange(poseRef.current);
       }
-      // Facing direction from the actual displacement this frame (dominant axis only, 4 directions).
-      const movedX = (poseRef.current.x - before.x) * sw;
-      const movedY = (poseRef.current.y - before.y) * sh;
-      const moved = walkingRef.current && Math.hypot(movedX, movedY) > 0.05;
-      if (moved) {
-        const ax = Math.abs(movedX);
-        const ay = Math.abs(movedY);
-        const wasHorizontal = walkDirRef.current === "left" || walkDirRef.current === "right";
-        // Small hysteresis so near-diagonal paths do not flicker between two directions.
-        const horizontal = wasHorizontal ? ax * 1.2 >= ay : ax > ay * 1.2;
-        walkDirRef.current = horizontal ? (movedX < 0 ? "left" : "right") : movedY < 0 ? "up" : "down";
-        walkClockRef.current += dt;
-      }
-      paintWalkSprite(moved);
       frame = window.requestAnimationFrame(tick);
     };
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
   }, [interactive, mapOpen, settingsOpen, formOpen, onPoseChange]);
-
-  const paintWalkSprite = (moving: boolean) => {
-    const id = characterIdRef.current;
-    if (sheetsReadyRef.current !== id) return;
-    const dir = walkDirRef.current;
-    const dirIndex = WALK_DIRS.indexOf(dir);
-    // Cycle starts on the standing pose of the current direction, then advances one frame per 1/60 s.
-    const frame = moving
-      ? (IDLE_FRAME[dir] + Math.floor(walkClockRef.current * WALK_FPS + 1e-6)) % WALK_FRAMES
-      : IDLE_FRAME[dir];
-    if (!moving) walkClockRef.current = 0;
-    const sheet = Math.floor(frame / FRAMES_PER_SHEET);
-    const local = frame % FRAMES_PER_SHEET;
-    const key = `${id}|${dir}|${frame}`;
-    if (key === shownFrameRef.current) return;
-    shownFrameRef.current = key;
-    const active = dirIndex * 2 + sheet;
-    const col = local % SHEET_COLS;
-    const row = Math.floor(local / SHEET_COLS);
-    const position = `${(col / (SHEET_COLS - 1)) * 100}% ${(row / (SHEET_ROWS - 1)) * 100}%`;
-    layerRefs.current.forEach((layer, index) => {
-      if (!layer) return;
-      if (index === active) {
-        layer.style.backgroundPosition = position;
-        layer.style.opacity = "1";
-      } else if (layer.style.opacity !== "0") {
-        layer.style.opacity = "0";
-      }
-    });
-    const box = spriteBoxRef.current;
-    if (box) {
-      box.dataset.dir = dir;
-      box.dataset.frame = String(frame);
-    }
-  };
-
-  // Paint the standing pose as soon as the sprite layers are mounted (no blank first frame).
-  useLayoutEffect(() => {
-    shownFrameRef.current = "";
-    paintWalkSprite(walkingRef.current);
-  }, [sheetsReadyId, characterId]);
 
   const walkToPointer = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!interactive || mapOpen || settingsOpen || formOpen) return;
@@ -633,48 +530,10 @@ export default function RoomView({
           style={{
             left: 0,
             top: 0,
-            transform: sheetsReadyId === characterId ? "translate(-50%, -100%)" : `translate(-50%, -100%) scaleX(${renderPose.facing})`,
-            aspectRatio: `${walkMeta(characterId).imgW} / ${walkMeta(characterId).imgH}`,
+            transform: `translate(-50%, -100%) scaleX(${renderPose.facing})`,
           }}
         >
-          <img
-            src={characterSrc(characterId)}
-            alt=""
-            draggable={false}
-            style={sheetsReadyId === characterId ? { visibility: "hidden" } : undefined}
-          />
-          {sheetsReadyId === characterId ? (
-            <div
-              className="room-walk-anchor"
-              ref={spriteBoxRef}
-              data-avatar={characterId}
-              style={{
-                height: `${CELL_H * walkMeta(characterId).scale * 100}%`,
-                aspectRatio: `${CELL_W} / ${CELL_H}`,
-                bottom: `${(walkMeta(characterId).footPad / walkMeta(characterId).imgH) * 100}%`,
-                transform: `translate(${-ANCHOR_FX * 100}%, ${(1 - ANCHOR_FY) * 100}%)`,
-              }}
-            >
-            <div className="room-walk-sprite">
-              {WALK_DIRS.flatMap((dir) =>
-                [0, 1].map((sheet) => {
-                  const index = WALK_DIRS.indexOf(dir) * 2 + sheet;
-                  return (
-                    <div
-                      key={`${characterId}-${dir}-${sheet}`}
-                      ref={(el) => {
-                        layerRefs.current[index] = el;
-                      }}
-                      className="room-walk-layer"
-                      data-sheet={`${dir}-${sheet}`}
-                      style={{ backgroundImage: `url("${walkSheetSrc(characterId, dir, sheet)}")`, opacity: 0 }}
-                    />
-                  );
-                }),
-              )}
-            </div>
-            </div>
-          ) : null}
+          <img src={characterSrc(characterId)} alt="" draggable={false} />
         </div>
       </div>
 

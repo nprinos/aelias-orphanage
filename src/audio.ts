@@ -41,9 +41,11 @@ const registry: MusicRegistry = ((window as typeof window & { __aeliaMusicRegist
   fallbackBirdsStarted: 0,
 });
 let pianoMuted = false; // true while on (or fading into) Game Over
-// True while the midnight-to-morning video plays: it carries its own piano/birds soundtrack,
-// so both game music stems are held silent to avoid a doubled piano (echo).
-let nightVideoHold = false;
+// Midnight-to-morning: the live piano + birds loops keep running the whole time. Their own stem gains
+// (0..1 multipliers) follow the Option 2 video clock: fade out over the first 5 s, silent through the
+// dark night, birds back in with the morning, then the piano. Never stopped or restarted.
+let nightPianoLevel = 1;
+let nightBirdsLevel = 1;
 let fallbackFadeTimer: number | null = null;
 let fallbackFadeUsesRaf = false;
 // Bumped whenever the fallback elements are stopped. A fallback play() that was still pending
@@ -64,12 +66,12 @@ function applyGain(): void {
     masterGain.gain.setTargetAtTime(level, context.currentTime, 0.01);
   }
   if (pianoFallback) {
-    pianoFallback.volume = nightVideoHold ? 0 : level * pianoLevel();
-    pianoFallback.muted = nightVideoHold || level * pianoLevel() <= 0;
+    pianoFallback.volume = level * pianoLevel() * nightPianoLevel;
+    pianoFallback.muted = level * pianoLevel() * nightPianoLevel <= 0;
   }
   if (birdsFallback) {
-    birdsFallback.volume = nightVideoHold ? 0 : level;
-    birdsFallback.muted = nightVideoHold || level <= 0;
+    birdsFallback.volume = level * nightBirdsLevel;
+    birdsFallback.muted = level * nightBirdsLevel <= 0;
   }
 }
 
@@ -239,12 +241,12 @@ function rampPiano(to: number, seconds: number): void {
     const now = context.currentTime;
     g.cancelScheduledValues(now);
     g.setValueAtTime(g.value, now);
-    g.linearRampToValueAtTime(nightVideoHold ? 0 : to, now + seconds);
+    g.linearRampToValueAtTime(to, now + seconds);
   }
   if (pianoFallback) {
     stopFallbackFade();
     const start = pianoFallback.volume;
-    const target = nightVideoHold ? 0 : targetGain() * to;
+    const target = targetGain() * to * nightPianoLevel;
     const t0 = performance.now();
     // Frame-synced (60 FPS) volume ramp instead of a 50 ms (20 Hz) interval, with the same linear curve and duration.
     const step = () => {
@@ -269,87 +271,156 @@ function rampPiano(to: number, seconds: number): void {
   }
 }
 
-function setStemGain(node: GainNode | null, value: number, seconds: number): void {
-  if (!node || !context) return;
-  const g = node.gain;
-  const now = context.currentTime;
-  g.cancelScheduledValues(now);
-  g.setValueAtTime(g.value, now);
-  if (seconds <= 0) g.setValueAtTime(value, now);
-  else g.linearRampToValueAtTime(value, now + seconds);
+/** Option 2 (17.5 s) soundtrack timeline, measured from the approved video (seconds of video time). */
+const NIGHT_FADE_OUT_END_S = 5.0; // piano + birds fade out over the first 5 s (dark starry night)
+const NIGHT_OWL_AT_S = 5.2; // owl hoots in the dark night (video owl: 5.22 s to 7.25 s)
+const NIGHT_BIRDS_IN_START_S = 10.5; // morning birds fade back in as morning arrives
+const NIGHT_BIRDS_IN_END_S = 12.5;
+const NIGHT_PIANO_IN_START_S = 12.75; // piano fades back in during the morning
+const NIGHT_PIANO_IN_END_S = 15.0;
+/** Standalone owl sound for the dark starry night. Swap this one file when a new owl is chosen. */
+export const NIGHT_OWL_SRC = "./audio/night_owl.mp3";
+
+let nightActive = false;
+let nightOwlPlayed = false;
+let nightOwlSource: AudioBufferSourceNode | null = null;
+let nightOwlElement: HTMLAudioElement | null = null;
+let owlBufferPromise: Promise<AudioBuffer | null> | null = null;
+
+function loadOwlBuffer(): Promise<AudioBuffer | null> {
+  if (!owlBufferPromise) {
+    owlBufferPromise = (async () => {
+      try {
+        const ctx = ensureContext();
+        const response = await fetch(NIGHT_OWL_SRC);
+        if (!response.ok) return null;
+        return await ctx.decodeAudioData((await response.arrayBuffer()).slice(0));
+      } catch {
+        return null;
+      }
+    })();
+  }
+  return owlBufferPromise;
 }
 
-/**
- * Midnight video started playing: silence the game's piano AND birds stems right away (the video
- * soundtrack already contains the piano + birds fade-out). The loops keep running silently, so they
- * resume in sync afterwards.
- */
-export function holdBackgroundMusicForNightVideo(): void {
-  if (nightVideoHold) return;
-  nightVideoHold = true;
-  stopFallbackFade();
-  setStemGain(pianoGain, 0, 0);
-  setStemGain(birdsGain, 0, 0);
-  applyGain();
-  logMusic("night-video-music-hold");
-}
-
-/**
- * Midnight video finished and morning begins: bring the game music back (piano at its normal level
- * unless Game Over muted it, birds at normal level) with a short 0.4 s fade so there is no jump.
- * The master gain still follows the Sound toggle and Volume slider.
- */
-export function releaseBackgroundMusicAfterNightVideo(): void {
-  stopNightVideoSoundtrackFallback();
-  if (!nightVideoHold) return;
-  nightVideoHold = false;
-  setStemGain(pianoGain, pianoLevel(), 0.4);
-  setStemGain(birdsGain, 1, 0.4);
-  applyGain();
-  logMusic("night-video-music-release");
-}
-
-// Fallback only: if the browser refused to play the video with sound, play the video's own soundtrack
-// through the unlocked Web Audio context, aligned to the video clock.
-let nightSoundtrackBuffer: AudioBuffer | null = null;
-let nightSoundtrackSource: AudioBufferSourceNode | null = null;
-
-export async function playNightVideoSoundtrackFallback(src: string, volume: number, offsetS = 0): Promise<void> {
+/** Decode the owl ahead of time so it plays exactly on its video timestamp. */
+export function preloadNightOwl(): void {
   try {
-    const ctx = ensureContext();
-    if (!nightSoundtrackBuffer) {
-      const response = await fetch(src);
-      if (!response.ok) return;
-      nightSoundtrackBuffer = await ctx.decodeAudioData((await response.arrayBuffer()).slice(0));
+    void loadOwlBuffer();
+  } catch {
+    /* ignore */
+  }
+}
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+function nightLevelsAt(t: number): { piano: number; birds: number } {
+  const birds =
+    t < NIGHT_FADE_OUT_END_S
+      ? 1 - clamp01(t / NIGHT_FADE_OUT_END_S)
+      : clamp01((t - NIGHT_BIRDS_IN_START_S) / (NIGHT_BIRDS_IN_END_S - NIGHT_BIRDS_IN_START_S));
+  const piano =
+    t < NIGHT_FADE_OUT_END_S
+      ? 1 - clamp01(t / NIGHT_FADE_OUT_END_S)
+      : clamp01((t - NIGHT_PIANO_IN_START_S) / (NIGHT_PIANO_IN_END_S - NIGHT_PIANO_IN_START_S));
+  return { piano, birds };
+}
+
+function applyNightLevels(piano: number, birds: number): void {
+  nightPianoLevel = piano;
+  nightBirdsLevel = birds;
+  // Stem gains only: the loops themselves are never stopped, paused or seeked.
+  if (pianoGain) pianoGain.gain.value = pianoLevel() * piano;
+  if (birdsGain) birdsGain.gain.value = birds;
+  if (pianoFallback || birdsFallback) applyGain();
+}
+
+function playNightOwl(): void {
+  if (nightOwlPlayed) return;
+  nightOwlPlayed = true;
+  logMusic("night-owl");
+  if (!settings.soundOn || settings.volume <= 0) return;
+  if (context && masterGain && context.state === "running" && !usingFallback) {
+    const ctx = context;
+    const master = masterGain;
+    void loadOwlBuffer().then((buffer) => {
+      if (!buffer || !nightActive || ctx.state !== "running") return;
+      stopNightOwl();
+      const node = ctx.createBufferSource();
+      node.buffer = buffer;
+      // Through the master gain, so the Sound toggle and Volume slider apply live.
+      node.connect(master);
+      node.start(0);
+      nightOwlSource = node;
+      node.onended = () => {
+        if (nightOwlSource === node) nightOwlSource = null;
+      };
+    });
+    return;
+  }
+  try {
+    const el = new Audio(NIGHT_OWL_SRC);
+    el.volume = targetGain();
+    nightOwlElement = el;
+    void el.play().catch(() => undefined);
+  } catch {
+    /* ignore */
+  }
+}
+
+function stopNightOwl(): void {
+  if (nightOwlSource) {
+    try {
+      nightOwlSource.stop();
+    } catch {
+      /* ignore */
     }
-    if (!nightVideoHold || nightSoundtrackSource) return;
-    const node = ctx.createBufferSource();
-    node.buffer = nightSoundtrackBuffer;
-    const g = ctx.createGain();
-    g.gain.value = Math.max(0, Math.min(1, volume));
-    node.connect(g);
-    g.connect(ctx.destination);
-    node.start(0, Math.max(0, offsetS));
-    nightSoundtrackSource = node;
-    logMusic("night-video-soundtrack-fallback");
-  } catch {
-    /* ignore */
+    try {
+      nightOwlSource.disconnect();
+    } catch {
+      /* ignore */
+    }
+    nightOwlSource = null;
+  }
+  if (nightOwlElement) {
+    try {
+      nightOwlElement.pause();
+    } catch {
+      /* ignore */
+    }
+    nightOwlElement = null;
   }
 }
 
-export function stopNightVideoSoundtrackFallback(): void {
-  if (!nightSoundtrackSource) return;
-  try {
-    nightSoundtrackSource.stop();
-  } catch {
-    /* ignore */
-  }
-  try {
-    nightSoundtrackSource.disconnect();
-  } catch {
-    /* ignore */
-  }
-  nightSoundtrackSource = null;
+/**
+ * Midnight-to-morning video reached its first frame: the live piano and birds keep playing from their
+ * current position and follow the video clock (see updateNightMusic).
+ */
+export function beginNightMusic(): void {
+  nightActive = true;
+  nightOwlPlayed = false;
+  preloadNightOwl();
+  applyNightLevels(1, 1);
+  logMusic("night-music-begin");
+}
+
+/** Called every animation frame with the muted video's currentTime while it plays. */
+export function updateNightMusic(videoTimeS: number): void {
+  if (!nightActive) return;
+  const { piano, birds } = nightLevelsAt(Math.max(0, videoTimeS));
+  applyNightLevels(piano, birds);
+  if (videoTimeS >= NIGHT_OWL_AT_S) playNightOwl();
+}
+
+/**
+ * Midnight video finished (or was skipped by the safety timeout): make sure both live stems are at
+ * their normal level. They are the same loops that were playing before midnight, so nothing restarts.
+ */
+export function endNightMusic(): void {
+  if (!nightActive) return;
+  nightActive = false;
+  applyNightLevels(1, 1);
+  logMusic("night-music-end");
 }
 
 /** Game Over appeared: fade only the piano stem to 0 over 5 s; birds keep their normal level. */
@@ -388,7 +459,10 @@ function installDebug(): void {
     birdsGain: birdsGain ? +birdsGain.gain.value.toFixed(4) : null,
     masterGain: masterGain ? +masterGain.gain.value.toFixed(4) : null,
     pianoMuted,
-    nightVideoHold,
+    nightActive,
+    nightPianoLevel: +nightPianoLevel.toFixed(4),
+    nightBirdsLevel: +nightBirdsLevel.toFixed(4),
+    nightOwlPlayed,
     usingFallback,
     playing: isAudioPlaying(),
     pianoTime: context && pianoSource ? +(context.currentTime).toFixed(3) : null,
