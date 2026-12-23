@@ -1806,26 +1806,22 @@ img {
   100% { transform: translateX(0); }
 }
 
-/* Option 2 Game Over: exterior cottage, Baby-Sitters Club card on the flagstone path (1366x1024 design stage). */
-.gameover-screen { background: #e9c9a4; }
-.go-stage {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 1366px;
-  height: 1024px;
-  transform: translate(-50%, -50%);
-  transform-origin: center center;
-}
-.go-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Option 2 Game Over: exterior cottage, Baby-Sitters Club card on the flagstone path (1366x1024 design stage).
+   The artwork fills the viewport edge to edge (object-fit: cover). The card is laid out in 1366x1024 design
+   pixels and scaled by --go-scale (the old cover scale of the 4:3 stage), anchored at its bottom centre, so
+   desktop and iPad look exactly as before. */
+.gameover-screen { background: #e9c9a4; --go-s: var(--go-scale, 1); }
+.go-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; display: block; }
 .go-card {
   position: absolute;
   left: 50%;
-  /* Raised from 4.5% so "Try Again" stays fully visible on shorter iPad Safari viewports (cover-cropped 4:3 stage). */
-  bottom: calc(13% + env(safe-area-inset-bottom, 0px));
+  /* Bottom edge sits 13% of the cover-scaled 4:3 stage above the stage bottom (raised from 4.5% so
+     "Try Again" stays fully visible on shorter iPad Safari viewports). */
+  bottom: calc(50% - 378.88px * var(--go-s) + env(safe-area-inset-bottom, 0px) * var(--go-s));
   width: 640px;
   height: 250px;
-  transform: translateX(-50%);
+  transform: translateX(-50%) scale(var(--go-s));
+  transform-origin: 50% 100%;
 }
 .go-card svg.paper { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(7px 9px 0 rgba(60, 36, 16, 0.28)); }
 .go-tape { position: absolute; top: -18px; width: 92px; height: 34px; background: rgba(246, 190, 205, 0.82); border: 1px solid rgba(190, 120, 140, 0.35); z-index: 3; }
@@ -1852,6 +1848,17 @@ img {
   box-shadow: 3px 4px 0 rgba(60, 36, 16, 0.24);
 }
 .go-btn:active { transform: translateX(-50%) translateY(2px); }
+
+/* Wide, short landscape screens (iPhone landscape such as 932x430 / 844x390, ultra-wide windows): cover-cropping
+   the 4:3 stage pushed the bottom of the card and the "Try Again" button below the screen edge. Anchor the card
+   to the viewport bottom instead, with a little margin, and keep "Try Again" at least ~40px tall. */
+@media (orientation: landscape) and (min-aspect-ratio: 9/5) {
+  .gameover-screen { --go-s: max(var(--go-scale, 1), 0.68); }
+  .gameover-screen .go-card {
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 
 /* Slow, gentle fade into Game Over (~1.7s) when the stars run out. */
 .gameover-layer.slow-fade-in.is-visible,
