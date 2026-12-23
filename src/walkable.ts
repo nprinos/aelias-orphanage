@@ -21,7 +21,9 @@ const DAY: Record<RoomId, Zone> = {
     w: 1280, h: 720,
     // 2026-12-23: upper-left lobe pulled back from x 0.42383/0.42955 to x 0.345 so Aelia (sprite ~0.14 wide,
     // centered on her feet) stays clear of the left side of the check-in desk (desk left edge x ~0.438).
-    floor: [[0.20144, 0.60228], [0.34500, 0.60228], [0.34500, 0.70846], [0.78790, 0.70846], [0.78790, 0.93211], [0.20208, 0.93211], [0.20208, 0.71411], [0.20144, 0.71411]],
+    // Also notched the strip in front of the desk's left end (x 0.345..0.50, y 0.70846..0.782) so a tap next to the
+    // desk's left side no longer lands her feet on the top edge there; the notch bottom stays above every default spawn.
+    floor: [[0.20144, 0.60228], [0.34500, 0.60228], [0.34500, 0.78200], [0.50000, 0.78200], [0.50000, 0.70846], [0.78790, 0.70846], [0.78790, 0.93211], [0.20208, 0.93211], [0.20208, 0.71411], [0.20144, 0.71411]],
     obstacles: [],
   },
   living: {
