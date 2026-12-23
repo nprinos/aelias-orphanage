@@ -739,13 +739,9 @@ img {
   filter: drop-shadow(0 8px 6px rgba(70, 40, 20, 0.22));
 }
 
+/* No vertical bob while walking: Aelia glides smoothly instead of hopping. */
 .room-walker.is-walking img {
-  animation: walk-bob 280ms ease-in-out infinite;
-}
-
-@keyframes walk-bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-5px); }
+  animation: none;
 }
 
 .avatar-hud {
@@ -1671,7 +1667,7 @@ img {
   animation: lucy-breathe 3.2s ease-in-out infinite;
 }
 .room-walker.is-walking img {
-  animation: walk-bob 280ms ease-in-out infinite;
+  animation: none;
 }
 /* Keep a clean gap between the steady thought bubble and the kid's head. */
 .need-bubble-hit { bottom: calc(100% + 14px); }
