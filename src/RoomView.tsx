@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import AnalogClock from "./AnalogClock";
+import HelpSparkles from "./HelpSparkles";
 import AvatarHud from "./AvatarHud";
 import KidDialogue from "./KidDialogue";
 import WrongRoomNotice from "./WrongRoomNotice";
@@ -23,6 +24,7 @@ import { playKidLaugh, playSfx } from "./sfx";
 import { characterSrc, roomSrc, type RoomId, type SettingsState } from "./types";
 import { afternoonSrc, nightSrc, roomLightingAt, type RoomLighting } from "./roomLighting";
 import { WalkArea, zoneFor, type Pt } from "./walkable";
+import EasterEgg, { EASTER_EGG_SOURCES, EntranceFrameHotspot } from "./EasterEgg";
 
 type Pose = {
   x: number;
@@ -181,6 +183,11 @@ export default function RoomView({
   // Map-choice need travel: the kid being escorted via the Orphanage Map (pending pick or already escorted).
   const [escortKidId, setEscortKidId] = useState<string | null>(null);
   const [wrongRoomMsg, setWrongRoomMsg] = useState<string | null>(null);
+  // Entrance frame Easter egg: "closed" -> "in" (fade-in) -> "open" -> "out" (fade-out) -> "closed".
+  const [eggPhase, setEggPhase] = useState<"closed" | "in" | "open" | "out">("closed");
+  const [eggSparkleToken, setEggSparkleToken] = useState(0);
+  const eggTapsRef = useRef(0);
+  const eggOpenedAtRef = useRef(0);
   useEffect(() => {
     if (!escortKidId) return;
     const escorted = kids.find((kid) => kid.id === escortKidId);
@@ -243,6 +250,22 @@ export default function RoomView({
     pathRef.current = [];
     onPoseChange(spawn);
   }, [room, onPoseChange]);
+
+  // Easter egg tap counter resets whenever the room changes.
+  useEffect(() => {
+    eggTapsRef.current = 0;
+  }, [room]);
+
+  // Gently decode the 3 Easter egg lighting pictures + the photo once the player is in the Entrance,
+  // so the 20th tap fades straight into the picture with no flash.
+  useEffect(() => {
+    if (room !== "checkin") return;
+    for (const src of EASTER_EGG_SOURCES) {
+      const image = new Image();
+      image.src = src;
+      void image.decode?.().catch(() => undefined);
+    }
+  }, [room]);
 
   useEffect(() => {
     if (room === shownRoom) return;
@@ -529,6 +552,26 @@ export default function RoomView({
   const bedCrossfadeTo = kids.some((kid) => kid.asleep && kid.helpPhase === "fade") ? Math.min(8, bedCount + 1) : 0;
   const lighting = roomLightingAt(minutes);
 
+  const eggBlocked =
+    !interactive || mapOpen || settingsOpen || formOpen || !!speech || !!wrongRoomMsg;
+  const tapEntranceFrame = () => {
+    if (room !== "checkin" || eggBlocked || eggPhase !== "closed") return;
+    eggTapsRef.current += 1;
+    if (eggTapsRef.current < 20) return;
+    eggTapsRef.current = 0;
+    // Same celebration as completing a need: 3 s wind chimes + 3 s sparkles (no kid giggle).
+    playSfx("./audio/wind_chimes.mp3", settings);
+    eggOpenedAtRef.current = performance.now();
+    setEggSparkleToken((token) => token + 1);
+    setEggPhase("in");
+  };
+  const tapEasterEgg = () => {
+    if (eggPhase !== "in" && eggPhase !== "open") return;
+    // Exit taps are ignored while the wind chimes (3.03 s) are still playing.
+    if (performance.now() - eggOpenedAtRef.current < 3050) return;
+    setEggPhase("out");
+  };
+
   return (
     <div className="room-screen" ref={stageRef} onPointerDown={walkToPointer}>
       <RoomBackdrop
@@ -549,6 +592,23 @@ export default function RoomView({
         />
       ) : null}
       {sparkleToken ? <HelpSparkles key={sparkleToken} /> : null}
+      {room === "checkin" && eggPhase === "closed" && !eggBlocked ? (
+        <EntranceFrameHotspot stageRef={stageRef} onTap={tapEntranceFrame} />
+      ) : null}
+      {eggPhase !== "closed" ? (
+        <EasterEgg
+          phase={eggPhase}
+          lighting={lighting}
+          sparkleToken={eggSparkleToken}
+          onTap={tapEasterEgg}
+          onFadedIn={() => setEggPhase((phase) => (phase === "in" ? "open" : phase))}
+          onFadedOut={() => {
+            setEggPhase("closed");
+            setEggSparkleToken(0);
+            eggTapsRef.current = 0;
+          }}
+        />
+      ) : null}
       {/* Position via a full-stage anchor moved with a GPU-composited transform (percentages of the stage),
           instead of per-frame left/top layout, so walking renders smoothly at the display's 60 FPS. */}
       <div
@@ -822,46 +882,6 @@ export default function RoomView({
           </div>
         </div>
       ) : null}
-    </div>
-  );
-}
-
-const SPARKLES = [
-  { x: 50, y: 40, size: 64, delay: 0, tone: "gold" },
-  { x: 30, y: 26, size: 52, delay: 0.12, tone: "gold" },
-  { x: 70, y: 24, size: 56, delay: 0.06, tone: "gold" },
-  { x: 18, y: 46, size: 44, delay: 0.24, tone: "pink" },
-  { x: 82, y: 44, size: 46, delay: 0.18, tone: "pink" },
-  { x: 38, y: 58, size: 42, delay: 0.3, tone: "gold" },
-  { x: 62, y: 60, size: 44, delay: 0.27, tone: "lilac" },
-  { x: 24, y: 14, size: 36, delay: 0.36, tone: "lilac" },
-  { x: 76, y: 12, size: 38, delay: 0.33, tone: "pink" },
-  { x: 12, y: 68, size: 34, delay: 0.42, tone: "gold" },
-  { x: 88, y: 66, size: 36, delay: 0.4, tone: "gold" },
-  { x: 44, y: 16, size: 34, delay: 0.45, tone: "pink" },
-  { x: 57, y: 72, size: 32, delay: 0.48, tone: "gold" },
-];
-
-/** Bright celebratory hand-drawn golden/pastel sparkles shown only after Help is clicked in the fulfillment room (3s). */
-function HelpSparkles() {
-  return (
-    <div className="help-sparkles" aria-hidden="true" data-sparkles="help">
-      {SPARKLES.map((sp, i) => (
-        <svg
-          key={i}
-          className={"help-sparkle tone-" + sp.tone}
-          viewBox="0 0 40 40"
-          style={{ left: "" + sp.x + "%", top: "" + sp.y + "%", width: sp.size, height: sp.size, animationDelay: "" + sp.delay + "s" }}
-        >
-          <path
-            d="M20 3 C21.5 13, 24 17.5, 37 20 C24 22.5, 21.5 27, 20 37 C18.5 27, 16 22.5, 3 20 C16 17.5, 18.5 13, 20 3 Z"
-            fill="currentColor"
-            stroke="rgba(255,255,255,0.7)"
-            strokeWidth="1.2"
-            strokeLinejoin="round"
-          />
-        </svg>
-      ))}
     </div>
   );
 }

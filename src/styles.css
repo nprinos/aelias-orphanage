@@ -1909,3 +1909,49 @@ img {
   pointer-events: none;
 }
 .night-poster.is-hidden { visibility: hidden; }
+
+/* Entrance frame Easter egg: invisible tap target over the small shelf frame right of the white plant pot. */
+.entrance-frame-hotspot {
+  position: absolute;
+  z-index: 4;
+  background: transparent;
+  cursor: default;
+  touch-action: none;
+}
+
+/* Easter egg picture: fades in/out over 700 ms (opacity only, GPU-composited). Sits above the room and HUD. */
+.easter-egg {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  background: #140d12;
+  opacity: 0;
+  transition: opacity 700ms ease-in-out;
+  will-change: opacity;
+  touch-action: none;
+  cursor: default;
+  container-type: size;
+}
+.easter-egg.is-shown { opacity: 1; }
+/* 1920x1080 art, object-fit: cover centred: the framed photo stays fully visible on 16:9 and 4:3. */
+.easter-egg-canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: max(100cqw, calc(100cqh * 16 / 9));
+  height: max(100cqh, calc(100cqw * 9 / 16));
+}
+.easter-egg-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.easter-egg-photo {
+  position: absolute;
+  display: block;
+}
+.easter-egg .help-sparkles { z-index: 3; }
