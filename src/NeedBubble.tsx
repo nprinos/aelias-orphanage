@@ -26,14 +26,46 @@ function NeedIcon({ need }: { need: NeedType }) {
     );
   }
   if (need === "hungry") {
+    // Chicken leg (drumstick): plump golden-brown meat tapering to a white bone with two rounded knobs.
     return (
       <svg viewBox="0 0 64 64" aria-hidden="true">
-        <circle cx="24" cy="36" r="14" fill="#f2c14e" stroke="#8a5320" strokeWidth="3" />
-        <circle cx="20" cy="32" r="2.2" fill="#8a5320" />
-        <circle cx="28" cy="34" r="2.2" fill="#8a5320" />
-        <circle cx="23" cy="41" r="2.2" fill="#8a5320" />
-        <path d="M42 22c8 2 12 10 10 18-6-2-12-8-10-18z" fill="#e85d4c" stroke="#8a5320" strokeWidth="3" />
-        <path d="M46 20c2-6 8-8 10-6" fill="none" stroke="#3f8f4a" strokeWidth="3" strokeLinecap="round" />
+        <g transform="rotate(42 32 32)">
+          {/* bone: one filled silhouette (shaft + two knobs), outlined underneath */}
+          <path
+            d="M29.3 30 H34.7 V49.4 A4.3 4.3 0 1 1 32 53.6 A4.3 4.3 0 1 1 29.3 49.4 Z"
+            fill="#fff6e6"
+            stroke="#8a5320"
+            strokeWidth="2.8"
+            strokeLinejoin="round"
+          />
+          <path d="M30.9 51.6 Q32 52.6 33.1 51.6" fill="none" stroke="#8a5320" strokeWidth="1.5" strokeLinecap="round" />
+          {/* meat: rounded top, tapering down into the bone */}
+          <path
+            d="M32 4 C42.4 4 48.6 11.4 48.2 20.2 C47.9 26.4 44.4 30.4 39.4 33 C36.9 34.3 35 35.4 34.7 37.6 H29.3 C29 35.4 27.1 34.3 24.6 33 C19.6 30.4 16.1 26.4 15.8 20.2 C15.4 11.4 21.6 4 32 4 Z"
+            fill="#e8954a"
+            stroke="#8a5320"
+            strokeWidth="3"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M41.6 11.6 C44.3 14.3 45.3 17.8 44.7 21.6 C44.2 25 42.4 27.8 39.6 29.8"
+            fill="none"
+            stroke="#c9702f"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <path
+            d="M22.8 13 C24.2 10.3 26.7 8.6 29.4 8.2"
+            fill="none"
+            stroke="#f9d293"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          {/* bone end tucked into the meat: cover the meat edge and redraw the shaft sides */}
+          <path d="M29.6 34 H34.4 V38 H29.6 Z" fill="#fff6e6" />
+          <path d="M29.3 33.6 V38.6" stroke="#8a5320" strokeWidth="2.8" />
+          <path d="M34.7 33.6 V38.6" stroke="#8a5320" strokeWidth="2.8" />
+        </g>
       </svg>
     );
   }
@@ -80,7 +112,41 @@ function NeedIcon({ need }: { need: NeedType }) {
   );
 }
 
-export default function NeedBubble({ need }: { need: NeedType }) {
+/** Approved sad face (11:30 PM missed bedtime): same hand-drawn style, stroke weight and palette as the need icons. */
+function SadFaceIcon() {
+  return (
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="33" r="21" fill="#f6c98a" stroke="#8a5320" strokeWidth="3" />
+      <ellipse cx="20" cy="42.5" rx="3.6" ry="2.1" fill="#ee8aa6" opacity="0.75" />
+      <ellipse cx="42.5" cy="43" rx="3.6" ry="2.1" fill="#ee8aa6" opacity="0.75" />
+      <path d="M19.5 24 Q23.5 21.8 27.5 24.8" fill="none" stroke="#6b3f1d" strokeWidth="2.8" strokeLinecap="round" />
+      <path d="M44.5 24 Q40.5 21.8 36.5 24.8" fill="none" stroke="#6b3f1d" strokeWidth="2.8" strokeLinecap="round" />
+      <ellipse cx="24" cy="31.5" rx="2.8" ry="3.3" fill="#5a3921" />
+      <ellipse cx="40" cy="31.5" rx="2.8" ry="3.3" fill="#5a3921" />
+      <circle cx="25" cy="30.4" r="0.9" fill="#fffdf8" />
+      <circle cx="41" cy="30.4" r="0.9" fill="#fffdf8" />
+      <path
+        d="M47 33.5 c-2.2 3.1-3 4.6-3 5.9 a3 3 0 0 0 6 0 c0-1.3-0.8-2.8-3-5.9z"
+        fill="#8fcbe8"
+        stroke="#3d6f86"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+      <path d="M25.5 48 Q32 42 38.5 48" fill="none" stroke="#6b3f1d" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export default function NeedBubble({ need, sad = false }: { need: NeedType; sad?: boolean }) {
+  if (sad) {
+    return (
+      <div className="need-bubble need-sad" aria-label="Missed bedtime">
+        <SadFaceIcon />
+        <span className="need-dot dot-a" />
+        <span className="need-dot dot-b" />
+      </div>
+    );
+  }
   return (
     <div className={`need-bubble need-${need}`} aria-label={LABELS[need]}>
       <NeedIcon need={need} />

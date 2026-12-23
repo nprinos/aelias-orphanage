@@ -63,6 +63,8 @@ export const MIDNIGHT = 24 * 60;
 export const EIGHT_PM = 20 * 60;
 export const NINE_PM = 21 * 60;
 export const ELEVEN_PM = 23 * 60;
+/** From 11:30 PM until midnight, an accepted kid who still isn't tucked in shows the non-interactive sad-face bubble. */
+export const ELEVEN_THIRTY_PM = 23 * 60 + 30;
 export const KID_CAP = 8;
 export const GAME_MINUTES_PER_REAL_SECOND = 1;
 

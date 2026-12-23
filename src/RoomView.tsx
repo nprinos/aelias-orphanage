@@ -9,6 +9,7 @@ import OrphanageMap from "./OrphanageMap";
 import {
   ARRIVAL_NEED,
   CHECKIN_SPOT,
+  ELEVEN_THIRTY_PM,
   LUCY_SPRITE,
   NEED_ROOM,
   fulfillmentSpotX,
@@ -459,6 +460,8 @@ export default function RoomView({
   // A single tap on an accepted kid's need bubble.
   const tapNeedBubble = (kid: KidState) => {
     if (!kid.need || kid.settling) return;
+    // The 11:30 PM+ sad-face bubble is inert: no map, no Help, no wrong-room notice, no star change.
+    if (kid.need === "sleep" && !kid.asleep && minutes >= ELEVEN_THIRTY_PM) return;
     const helpRoom = NEED_ROOM[kid.need];
     if (!helpRoom) return;
     openSpeech(null);
@@ -485,6 +488,8 @@ export default function RoomView({
     if (!speech?.canHelp) return;
     const kid = kids.find((item) => item.id === speech.kidId);
     if (!kid?.need || kid.helpPhase) return;
+    // Past 11:30 PM a missed bedtime can no longer be fulfilled (e.g. a Help panel opened just before 11:30).
+    if (kid.need === "sleep" && minutes >= ELEVEN_THIRTY_PM) return;
     // 3s wind chimes + 3s celebratory sparkles. The kid stays here with Aelia for 3s, then slowly
     // fades out (1.6s, same as Reject) and returns to the Living Room; Aelia stays in this room.
     playSfx("./audio/wind_chimes.mp3", settings);
@@ -557,6 +562,25 @@ export default function RoomView({
           >
             {kid.need && !kid.leaving && !kid.helpPhase && !kid.wrongFade ? (
               (() => {
+                // From 11:30 PM until midnight, an accepted kid who still isn't tucked in shows the sad-face
+                // bubble instead of Sleepy. It looks like a need bubble but is completely non-interactive.
+                const missedBedtime =
+                  !kid.waiting && kid.need === "sleep" && !kid.asleep && minutes >= ELEVEN_THIRTY_PM;
+                if (missedBedtime) {
+                  return (
+                    <div
+                      className="need-bubble-hit is-inert"
+                      data-kid={kid.id}
+                      data-missed-bedtime="true"
+                      aria-label={kid.name + " missed bedtime"}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onPointerUp={(event) => event.stopPropagation()}
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <NeedBubble need={kid.need} sad />
+                    </div>
+                  );
+                }
                 // Only the home bubble of an arriving kid who is waiting for acceptance opens the Accept/Reject form.
                 const opensForm = kid.waiting && kid.need === "home" && !!waitingKid;
                 return (
