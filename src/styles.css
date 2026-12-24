@@ -669,6 +669,32 @@ img {
   }
 }
 
+/* iPad landscape (4:3 and similar, up to 3:2): char_04's sprite is wider (436 px, hair puffs) than the
+   other nine (319-354 px), so the column's max-width: 100% shrank her shorter than the rest.
+   Give the grid a little more width and trim horizontal padding/gaps so all 10 stand at equal height,
+   with her puffs still inside the selected border. iPhone landscape is wider than 3:2 and unchanged. */
+@media (min-width: 1000px) and (max-aspect-ratio: 3/2) {
+  .character-screen {
+    grid-template-columns: 41% 59%;
+  }
+
+  .character-panel {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .character-grid {
+    gap: 8px 2px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .character-pick {
+    padding-left: 1px;
+    padding-right: 1px;
+  }
+}
+
 .room-screen {
   position: relative;
   width: 100%;
