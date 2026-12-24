@@ -19,7 +19,7 @@ import {
   type KidState,
   type NeedType,
 } from "./game";
-import { kidIdleLine, kidLine, kidMissedBedtimeLine } from "./kidDialogue";
+import { kidIdleLine, kidLine, kidMissedBedtimeLine } from "./kidLines";
 import { playKidLaugh, playSfx } from "./sfx";
 import { characterRoomSrc, roomSrc, type RoomId, type SettingsState } from "./types";
 import { afternoonSrc, nightSrc, roomLightingAt, type RoomLighting } from "./roomLighting";
