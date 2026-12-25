@@ -179,8 +179,11 @@ function ensureContext(): AudioContext {
 
 async function fetchBuffer(ctx: AudioContext, url: string): Promise<AudioBuffer> {
   const response = await fetch(url);
-  if (!response.ok) throw new Error("Could not load music");
   const data = await response.arrayBuffer();
+  // Capacitor iOS serves .mp3 from capacitor://localhost as a plain URLResponse, so fetch reports status 0.
+  if (!response.ok && !(response.status === 0 && data.byteLength > 0)) {
+    throw new Error("Could not load music");
+  }
   return ctx.decodeAudioData(data.slice(0));
 }
 
@@ -436,8 +439,9 @@ function loadOwlBuffer(): Promise<AudioBuffer | null> {
       try {
         const ctx = ensureContext();
         const response = await fetch(NIGHT_OWL_SRC);
-        if (!response.ok) return null;
-        return await ctx.decodeAudioData((await response.arrayBuffer()).slice(0));
+        const data = await response.arrayBuffer();
+        if (!response.ok && !(response.status === 0 && data.byteLength > 0)) return null;
+        return await ctx.decodeAudioData(data.slice(0));
       } catch {
         return null;
       }
@@ -759,8 +763,8 @@ function loadSfxBuffer(src: string): Promise<AudioBuffer | null> {
       try {
         const ctx = ensureContext();
         const response = await fetch(src);
-        if (!response.ok) return null;
         const data = await response.arrayBuffer();
+        if (!response.ok && !(response.status === 0 && data.byteLength > 0)) return null;
         return await ctx.decodeAudioData(data.slice(0));
       } catch {
         return null;
