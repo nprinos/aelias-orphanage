@@ -2210,4 +2210,10 @@ body {
     width: max(100cqw, calc(100cqh * 1280 / 589));
     height: max(100cqh, calc(100cqw * 589 / 1280));
   }
+
+  .need-bubble-hit {
+    transform: translateX(-50%) scale(0.75);
+    transform-origin: 50% 100%;
+    bottom: calc(100% + 10px);
+  }
 }
