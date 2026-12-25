@@ -2212,8 +2212,8 @@ body {
   }
 
   .need-bubble-hit {
-    transform: translateX(-50%) scale(0.75);
+    transform: translateX(-50%) scale(0.5);
     transform-origin: 50% 100%;
-    bottom: calc(100% + 10px);
+    bottom: calc(100% + 8px);
   }
 }
