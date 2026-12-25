@@ -15,6 +15,7 @@ import {
   tryStartAudio,
   unlockAudioFromGesture,
   unlockSfx,
+  watchAudioContextState,
 } from "./audio";
 import {
   acceptWaitingKid,
@@ -159,11 +160,33 @@ export default function App() {
         window.removeEventListener("keydown", unlock, true);
       }
     });
+    // iOS moves the AudioContext to "interrupted" (phone call, Siri, background, screen lock). The
+    // gesture listeners above are removed once the music plays, so also recover on every later
+    // gesture, when the app returns to the foreground, and when the context leaves "running".
+    // tryStartAudio is serialized and never starts a second copy of the music loops.
+    const recover = () => {
+      unlockSfx(SFX_SOURCES);
+      void tryStartAudio();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") recover();
+    };
+    const gestureEvents = ["pointerdown", "touchstart", "touchend", "click", "keydown"] as const;
+    gestureEvents.forEach((name) => window.addEventListener(name, recover, true));
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", recover);
+    window.addEventListener("focus", recover);
+    const detachState = watchAudioContextState(recover);
     return () => {
       window.removeEventListener("pointerdown", unlock, true);
       window.removeEventListener("touchstart", unlock, true);
       window.removeEventListener("click", unlock, true);
       window.removeEventListener("keydown", unlock, true);
+      gestureEvents.forEach((name) => window.removeEventListener(name, recover, true));
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", recover);
+      window.removeEventListener("focus", recover);
+      detachState();
     };
   }, []);
 

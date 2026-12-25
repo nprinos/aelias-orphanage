@@ -41,7 +41,15 @@ export default function NightTransition({ onFinished, onPictureReady }: NightTra
     if (!video) return;
     let cancelled = false;
     let raf = 0;
+    let backupTimer = 0;
     let began = false;
+    // Wall-clock anchor of the soundtrack timeline (video frame 1). The fades follow the video clock,
+    // but if that clock stalls or never advances (some iOS WKWebView playback paths report a frozen
+    // currentTime), the wall clock keeps the timeline moving so the fades still happen on time.
+    let anchorWall = 0;
+    let anchorVideo = 0;
+    let lastVideoTime = -1;
+    let lastAdvanceWall = 0;
     preloadNightOwl();
 
     const finish = () => {
@@ -50,20 +58,54 @@ export default function NightTransition({ onFinished, onPictureReady }: NightTra
       onFinishedRef.current();
     };
 
-    // Follow the video clock every animation frame: stem fades + owl timing.
+    const begin = () => {
+      if (began || cancelled || finishedRef.current) return;
+      began = true;
+      const now = performance.now();
+      anchorWall = now;
+      anchorVideo = Math.max(0, video.currentTime);
+      lastVideoTime = video.currentTime;
+      lastAdvanceWall = now;
+      beginNightMusic();
+    };
+
+    // Soundtrack timeline: stem fades + owl timing.
     const follow = () => {
       if (cancelled || finishedRef.current) return;
-      if (!video.paused && !video.ended) {
-        if (!began && video.currentTime > 0) {
-          began = true;
-          beginNightMusic();
+      const now = performance.now();
+      const vt = video.currentTime;
+      if (!began && !video.paused && !video.ended && (vt > 0 || video.readyState >= 3)) begin();
+      if (began) {
+        if (vt !== lastVideoTime) {
+          lastVideoTime = vt;
+          lastAdvanceWall = now;
         }
-        if (began) updateNightMusic(video.currentTime);
-        if (video.currentTime > 0) setVideoPainted(true);
+        const wall = anchorVideo + (now - anchorWall) / 1000;
+        const stalled = now - lastAdvanceWall > 300;
+        // Re-anchor the wall clock whenever the video clock is moving normally.
+        if (!stalled && vt > 0) {
+          anchorWall = now;
+          anchorVideo = vt;
+        }
+        const t = video.ended ? MIDNIGHT_VIDEO_MS / 1000 : stalled ? Math.max(vt, wall) : vt;
+        updateNightMusic(Math.min(MIDNIGHT_VIDEO_MS / 1000, t));
+        if (vt > 0) setVideoPainted(true);
       }
-      raf = window.requestAnimationFrame(follow);
     };
-    raf = window.requestAnimationFrame(follow);
+    const loop = () => {
+      follow();
+      if (!cancelled && !finishedRef.current) raf = window.requestAnimationFrame(loop);
+    };
+    raf = window.requestAnimationFrame(loop);
+    // Backup ticker: keeps the fades going even if animation frames are throttled or paused.
+    backupTimer = window.setInterval(follow, 50);
+
+    const onPlaying = () => {
+      begin();
+      follow();
+    };
+    video.addEventListener("playing", onPlaying);
+    video.addEventListener("timeupdate", follow);
 
     const onEnded = () => {
       updateNightMusic(MIDNIGHT_VIDEO_MS / 1000);
@@ -87,7 +129,10 @@ export default function NightTransition({ onFinished, onPictureReady }: NightTra
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(raf);
+      window.clearInterval(backupTimer);
       video.removeEventListener("ended", onEnded);
+      video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("timeupdate", follow);
       try {
         video.pause();
       } catch {

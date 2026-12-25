@@ -48,6 +48,8 @@ let nightPianoLevel = 1;
 let nightBirdsLevel = 1;
 let fallbackFadeTimer: number | null = null;
 let fallbackFadeUsesRaf = false;
+let fallbackDecodeRetry: number | null = null;
+let fallbackRetryAttempt = 0;
 // Bumped whenever the fallback elements are stopped. A fallback play() that was still pending
 // (iPad Safari can defer it until the next tap) and resolves later must not start playing.
 let fallbackEpoch = 0;
@@ -128,10 +130,27 @@ function makeLoop(ctx: AudioContext, buf: AudioBuffer, dest: AudioNode): AudioBu
   return node;
 }
 
+/** Map a playback position of a fallback <audio> element onto the looping buffer timeline. */
+function loopOffset(position: number, buf: AudioBuffer): number {
+  const loopStart = LOOP_PAD;
+  const loopEnd = Math.max(LOOP_PAD + 0.05, buf.duration - LOOP_PAD);
+  if (!Number.isFinite(position) || position <= 0) return 0;
+  if (position < loopEnd) return position;
+  const span = loopEnd - loopStart;
+  return loopStart + ((position - loopEnd) % span);
+}
+
 function startSource(): void {
   if (!context || !pianoBuffer || !birdsBuffer || !pianoGain || !birdsGain) return;
   // Web Audio is running: the <audio> fallback must never play at the same time (that doubled the
   // piano and sounded like an echo on iPad Safari).
+  // Taking over from the fallback: continue from where the <audio> elements were, never restart.
+  let pianoOffset = 0;
+  let birdsOffset = 0;
+  if ((usingFallback || registry.elements.size) && pianoFallback && birdsFallback) {
+    pianoOffset = loopOffset(pianoFallback.currentTime, pianoBuffer);
+    birdsOffset = loopOffset(birdsFallback.currentTime, birdsBuffer);
+  }
   if (usingFallback || registry.elements.size) stopFallbackElements();
   if (pianoSource && birdsSource) return;
   // Remove any half-started or stray loop before creating the single piano + birds pair.
@@ -144,8 +163,8 @@ function startSource(): void {
   registry.birdsStarted++;
   // Start both stems at the exact same audio-clock time so they stay sample-synced.
   const when = context.currentTime + 0.05;
-  piano.start(when, 0);
-  birds.start(when, 0);
+  piano.start(when, pianoOffset);
+  birds.start(when, birdsOffset);
   pianoSource = piano;
   birdsSource = birds;
 }
@@ -160,6 +179,10 @@ function makeFallback(url: string): HTMLAudioElement {
 
 /** Stop and release every fallback <audio> element (including any stray duplicate). */
 function stopFallbackElements(): void {
+  if (fallbackDecodeRetry !== null) {
+    window.clearTimeout(fallbackDecodeRetry);
+    fallbackDecodeRetry = null;
+  }
   for (const el of registry.elements) {
     try {
       el.pause();
@@ -206,6 +229,7 @@ async function startFallback(): Promise<void> {
   registry.fallbackPianoStarted++;
   registry.fallbackBirdsStarted++;
   applyGain();
+  scheduleFallbackDecodeRetry();
   const epoch = fallbackEpoch;
   const pianoEl = pianoFallback;
   const birdsEl = birdsFallback;
@@ -226,6 +250,45 @@ async function startFallback(): Promise<void> {
   } finally {
     guardLateStart();
   }
+}
+
+/**
+ * The <audio> fallback cannot fade on iPhone / iPad: iOS WebKit makes HTMLMediaElement.volume
+ * read-only (always 1), so every fade written to element.volume is silently ignored there.
+ * While the fallback plays, keep retrying to decode the music into Web Audio buffers. As soon as the
+ * buffers are decoded and the shared AudioContext is running, the GainNode-controlled buffer loops
+ * take over (startSource stops the fallback), so every fade goes through GainNode.gain.
+ */
+function scheduleFallbackDecodeRetry(): void {
+  if (fallbackDecodeRetry !== null || !usingFallback) return;
+  const delay = Math.min(8000, 1500 * 2 ** Math.min(fallbackRetryAttempt, 3));
+  fallbackDecodeRetry = window.setTimeout(() => {
+    fallbackDecodeRetry = null;
+    fallbackRetryAttempt++;
+    if (!usingFallback || pianoSource || birdsSource) return;
+    void (async () => {
+      try {
+        await decodeTrack();
+        const ctx = context;
+        if (!ctx || !usingFallback || pianoSource || birdsSource) return;
+        if ((ctx.state as string) !== "running") {
+          try {
+            await ctx.resume();
+          } catch {
+            /* ignore */
+          }
+        }
+        if ((ctx.state as string) === "running" && usingFallback) {
+          startSource();
+          applyGain();
+          logMusic("fallback-promoted-to-webaudio");
+        }
+      } catch {
+        /* decode still failing: try again below */
+      }
+      scheduleFallbackDecodeRetry();
+    })();
+  }, delay);
 }
 
 function stopFallbackFade(): void {
@@ -326,12 +389,30 @@ function nightLevelsAt(t: number): { piano: number; birds: number } {
   return { piano, birds };
 }
 
+/**
+ * Set a gain as an explicit audio-clock event on the audio thread. Equivalent to assigning `.value`,
+ * but written explicitly so the change is always committed by WebKit's audio rendering thread.
+ */
+function setGainNow(param: AudioParam, value: number): void {
+  if (context && (context.state as string) !== "closed") {
+    try {
+      const now = context.currentTime;
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(value, now);
+      return;
+    } catch {
+      /* fall through */
+    }
+  }
+  param.value = value;
+}
+
 function applyNightLevels(piano: number, birds: number): void {
   nightPianoLevel = piano;
   nightBirdsLevel = birds;
   // Stem gains only: the loops themselves are never stopped, paused or seeked.
-  if (pianoGain) pianoGain.gain.value = pianoLevel() * piano;
-  if (birdsGain) birdsGain.gain.value = birds;
+  if (pianoGain) setGainNow(pianoGain.gain, pianoLevel() * piano);
+  if (birdsGain) setGainNow(birdsGain.gain, birds);
   if (pianoFallback || birdsFallback) applyGain();
 }
 
@@ -554,6 +635,22 @@ export function tryStartAudio(): Promise<void> {
 
 export function unlockAudioFromGesture(): void {
   void tryStartAudio();
+}
+
+/**
+ * iOS recovery: call the callback whenever the shared AudioContext leaves or re-enters "running"
+ * (iOS uses the non-standard "interrupted" state). Returns a detach function.
+ */
+export function watchAudioContextState(callback: () => void): () => void {
+  let ctx: AudioContext;
+  try {
+    ctx = ensureContext();
+  } catch {
+    return () => undefined;
+  }
+  const handler = () => callback();
+  ctx.addEventListener("statechange", handler);
+  return () => ctx.removeEventListener("statechange", handler);
 }
 
 // ---- Sound effects via the shared, gesture-unlocked Web Audio context ----
