@@ -166,7 +166,8 @@ export default function App() {
     // tryStartAudio is serialized and never starts a second copy of the music loops.
     const recover = () => {
       unlockSfx(SFX_SOURCES);
-      void tryStartAudio();
+      // Resume the AudioContext synchronously inside the gesture before tryStartAudio can await.
+      unlockAudioFromGesture();
     };
     const onVisible = () => {
       if (document.visibilityState === "visible") recover();

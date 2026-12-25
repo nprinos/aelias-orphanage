@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import AVFoundation
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -8,6 +9,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Override point for customization after application launch.
+        // .playback so Web Audio keeps playing (and fading) even when the iPhone Silent switch is on.
+        configureAppAudioSession()
         return true
     }
 
@@ -27,6 +30,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func applicationDidBecomeActive(_ application: UIApplication) {
         // Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
+        configureAppAudioSession()
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
@@ -41,4 +45,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         config.delegateClass = SceneDelegate.self
         return config
     }
+}
+
+/// Use the .playback audio session category so Web Audio (AudioContext) is not muted by the
+/// iPhone Silent switch (the default .ambient category is). mixWithOthers keeps other apps' audio.
+func configureAppAudioSession() {
+    let session = AVAudioSession.sharedInstance()
+    try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+    try? session.setActive(true)
 }

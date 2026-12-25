@@ -74,8 +74,11 @@ function unlockContextSync(fromGesture = true): void {
       void ctx.resume().then(() => startWebAudioLoopsIfReady()).catch(() => undefined);
     }
     // Only a real user gesture counts as the unlock; a load-time call must not use up the silent buffer.
-    if (fromGesture && !silentUnlockPlayed) {
-      silentUnlockPlayed = true;
+    // Keep replaying the silent buffer on every gesture until the context is actually "running":
+    // iOS WKWebView sometimes ignores pointerdown and only unlocks on the following touchend / click.
+    if ((ctx.state as string) === "running") {
+      if (fromGesture) silentUnlockPlayed = true;
+    } else if (fromGesture && !silentUnlockPlayed) {
       try {
         const silent = ctx.createBuffer(1, 1, 22050);
         const node = ctx.createBufferSource();
