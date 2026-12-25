@@ -2165,3 +2165,49 @@ body {
     font-size: 20px;
   }
 }
+
+/* Wide landscape iPhones (v1.0.1, aspect >= 1.95:1): full-bleed 2.17:1 (1280x589) room artwork,
+   safe-area-aware outer-edge HUD spacing, full-viewport HelpSparkles, and 1280:589 Easter egg canvas.
+   iPad 4:3 (1.33), iPad Air/Pro (1.43), and standard 16:9 (1.78) are completely excluded. */
+@media (orientation: landscape) and (min-aspect-ratio: 195/100) {
+  .room-layer .room-screen {
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    transform: none;
+  }
+
+  .avatar-hud {
+    left: max(12px, env(safe-area-inset-left));
+    top: max(10px, env(safe-area-inset-top));
+  }
+
+  .analog-clock {
+    right: max(12px, env(safe-area-inset-right));
+    top: max(10px, env(safe-area-inset-top));
+  }
+
+  .room-gear {
+    left: max(14px, env(safe-area-inset-left));
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
+
+  .map-button {
+    right: max(14px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
+
+  .help-sparkles {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .easter-egg-canvas {
+    width: max(100cqw, calc(100cqh * 1280 / 589));
+    height: max(100cqh, calc(100cqw * 589 / 1280));
+  }
+}

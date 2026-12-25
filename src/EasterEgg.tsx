@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import HelpSparkles from "./HelpSparkles";
 import type { RoomLighting } from "./roomLighting";
 import { CoverMap } from "./walkable";
+import { useWidePhone } from "./widePhone";
 
 /**
  * Check-in Entrance frame Easter egg.
@@ -15,17 +16,33 @@ export const EASTER_NIGHT_SRC = "./rooms/easter/night.webp";
 /** 100% untouched original family photo (1200x1600), drawn on top of all 3 lighting layers. */
 export const EASTER_PHOTO_SRC = "./rooms/easter/family_photo.jpg";
 export const EASTER_EGG_SOURCES = [EASTER_DAY_SRC, EASTER_AFTERNOON_SRC, EASTER_NIGHT_SRC, EASTER_PHOTO_SRC];
+export const WIDE_EASTER_DAY_SRC = "./rooms/wide/easter/day.webp";
+export const WIDE_EASTER_AFTERNOON_SRC = "./rooms/wide/easter/afternoon.webp";
+export const WIDE_EASTER_NIGHT_SRC = "./rooms/wide/easter/night.webp";
+export function easterEggSources(wide = false): string[] {
+  return wide
+    ? [WIDE_EASTER_DAY_SRC, WIDE_EASTER_AFTERNOON_SRC, WIDE_EASTER_NIGHT_SRC, EASTER_PHOTO_SRC]
+    : EASTER_EGG_SOURCES;
+}
 
 // Easter egg art: 1920x1080; photo window px (700, 163)-(1233, 874) = 533x711 (exact 3:4, no crop).
 const ART_W = 1920;
 const ART_H = 1080;
 const PHOTO = { x: 700, y: 163, w: 533, h: 711 };
+// Wide 2.17:1 Easter egg art: 1280x589; photo window px (498, 89)-(788, 476) = 291x388 (exact 3:4, no crop).
+const WIDE_ART_W = 1280;
+const WIDE_ART_H = 589;
+const WIDE_PHOTO = { x: 498, y: 89, w: 291, h: 388 };
 
 // Entrance art public/rooms/checkin.png is 1280x720. Generous tap area around the shelf frame:
 // px (838, 4)-(926, 78) (the frame itself is px (853, 17)-(910, 67)).
 const ENTRANCE_W = 1280;
 const ENTRANCE_H = 720;
 const FRAME_TAP = { x0: 838 / ENTRANCE_W, y0: 4 / ENTRANCE_H, x1: 926 / ENTRANCE_W, y1: 78 / ENTRANCE_H };
+// Wide Entrance art public/rooms/wide/checkin.webp is 1280x589. Frame is px (811, 33)-(857, 74).
+const WIDE_ENTRANCE_W = 1280;
+const WIDE_ENTRANCE_H = 589;
+const WIDE_FRAME_TAP = { x0: 799 / WIDE_ENTRANCE_W, y0: 23 / WIDE_ENTRANCE_H, x1: 869 / WIDE_ENTRANCE_W, y1: 84 / WIDE_ENTRANCE_H };
 
 export const EASTER_FADE_MS = 700;
 
@@ -50,11 +67,15 @@ export function photoShadeAt(lighting: RoomLighting): string {
  *  (CoverMap) as the room art, so it sits on the frame on 16:9 desktop and 4:3 iPad alike. */
 export function EntranceFrameHotspot({
   stageRef,
+  wide,
   onTap,
 }: {
   stageRef: RefObject<HTMLDivElement | null>;
+  wide?: boolean;
   onTap: () => void;
 }) {
+  const wideHook = useWidePhone();
+  const isWide = wide ?? wideHook;
   const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   useLayoutEffect(() => {
     const stage = stageRef.current;
@@ -62,9 +83,15 @@ export function EntranceFrameHotspot({
     const update = () => {
       const rect = stage.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
-      const cover = new CoverMap(rect.width, rect.height, ENTRANCE_W, ENTRANCE_H);
-      const [x0, y0] = cover.toStage(FRAME_TAP.x0, FRAME_TAP.y0);
-      const [x1, y1] = cover.toStage(FRAME_TAP.x1, FRAME_TAP.y1);
+      const tap = isWide ? WIDE_FRAME_TAP : FRAME_TAP;
+      const cover = new CoverMap(
+        rect.width,
+        rect.height,
+        isWide ? WIDE_ENTRANCE_W : ENTRANCE_W,
+        isWide ? WIDE_ENTRANCE_H : ENTRANCE_H,
+      );
+      const [x0, y0] = cover.toStage(tap.x0, tap.y0);
+      const [x1, y1] = cover.toStage(tap.x1, tap.y1);
       setBox({
         left: x0 * rect.width,
         top: y0 * rect.height,
@@ -80,7 +107,7 @@ export function EntranceFrameHotspot({
       observer.disconnect();
       window.removeEventListener("resize", update);
     };
-  }, [stageRef]);
+  }, [stageRef, isWide]);
   if (!box) return null;
   return (
     <div
@@ -102,12 +129,21 @@ type EasterEggProps = {
   phase: "in" | "open" | "out";
   lighting: RoomLighting;
   sparkleToken: number;
+  wide?: boolean;
   onTap: () => void;
   onFadedIn: () => void;
   onFadedOut: () => void;
 };
 
-export default function EasterEgg({ phase, lighting, sparkleToken, onTap, onFadedIn, onFadedOut }: EasterEggProps) {
+export default function EasterEgg({ phase, lighting, sparkleToken, wide, onTap, onFadedIn, onFadedOut }: EasterEggProps) {
+  const wideHook = useWidePhone();
+  const isWide = wide ?? wideHook;
+  const artW = isWide ? WIDE_ART_W : ART_W;
+  const artH = isWide ? WIDE_ART_H : ART_H;
+  const photo = isWide ? WIDE_PHOTO : PHOTO;
+  const daySrc = isWide ? WIDE_EASTER_DAY_SRC : EASTER_DAY_SRC;
+  const afternoonSrc = isWide ? WIDE_EASTER_AFTERNOON_SRC : EASTER_AFTERNOON_SRC;
+  const nightSrc = isWide ? WIDE_EASTER_NIGHT_SRC : EASTER_NIGHT_SRC;
   const [shown, setShown] = useState(false);
   const [sparklesDone, setSparklesDone] = useState(false);
   useEffect(() => {
@@ -155,17 +191,17 @@ export default function EasterEgg({ phase, lighting, sparkleToken, onTap, onFade
       <div className="easter-egg-canvas">
         {/* Same lighting stack as the rooms: Day underneath, Option 2-matched Afternoon faded in 5-6 PM,
             Night faded in 8-9 PM (opacity only, from roomLightingAt). The photo is identical in all 3. */}
-        <img className="easter-egg-bg" src={EASTER_DAY_SRC} alt="" draggable={false} />
+        <img className="easter-egg-bg" src={daySrc} alt="" draggable={false} />
         <img
           className="easter-egg-bg easter-egg-light"
-          src={EASTER_AFTERNOON_SRC}
+          src={afternoonSrc}
           style={{ opacity: lighting.afternoon }}
           alt=""
           draggable={false}
         />
         <img
           className="easter-egg-bg easter-egg-light"
-          src={EASTER_NIGHT_SRC}
+          src={nightSrc}
           style={{ opacity: lighting.night }}
           alt=""
           draggable={false}
@@ -176,10 +212,10 @@ export default function EasterEgg({ phase, lighting, sparkleToken, onTap, onFade
         <div
           className="easter-egg-photo-wrap"
           style={{
-            left: (PHOTO.x / ART_W) * 100 + "%",
-            top: (PHOTO.y / ART_H) * 100 + "%",
-            width: (PHOTO.w / ART_W) * 100 + "%",
-            height: (PHOTO.h / ART_H) * 100 + "%",
+            left: (photo.x / artW) * 100 + "%",
+            top: (photo.y / artH) * 100 + "%",
+            width: (photo.w / artW) * 100 + "%",
+            height: (photo.h / artH) * 100 + "%",
           }}
         >
           <img className="easter-egg-photo" src={EASTER_PHOTO_SRC} alt="" draggable={false} />

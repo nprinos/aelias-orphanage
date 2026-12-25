@@ -24,7 +24,8 @@ import { playKidLaugh, playSfx } from "./sfx";
 import { characterRoomSrc, roomSrc, type RoomId, type SettingsState } from "./types";
 import { afternoonSrc, nightSrc, roomLightingAt, type RoomLighting } from "./roomLighting";
 import { WalkArea, zoneFor, type Pt } from "./walkable";
-import EasterEgg, { EASTER_EGG_SOURCES, EntranceFrameHotspot } from "./EasterEgg";
+import EasterEgg, { easterEggSources, EntranceFrameHotspot } from "./EasterEgg";
+import { isWidePhoneViewport, toWideCenteredX, useWidePhone } from "./widePhone";
 
 type Pose = {
   x: number;
@@ -34,9 +35,10 @@ type Pose = {
 
 
 /** Night Bedroom with n tucked-in kids asleep in bed (0 = the empty night Bedroom). */
-export function nightBedroomSrc(count: number): string {
+export function nightBedroomSrc(count: number, wide = false): string {
   const n = Math.max(0, Math.min(8, Math.round(count)));
-  return n === 0 ? nightSrc("bedroom") : `./rooms/night/bedroom_${n}.webp`;
+  if (n === 0) return nightSrc("bedroom", wide);
+  return wide ? `./rooms/wide/night/bedroom_${n}.webp` : `./rooms/night/bedroom_${n}.webp`;
 }
 
 /**
@@ -51,6 +53,7 @@ export function nightBedroomSrc(count: number): string {
 function RoomBackdrop({
   room,
   lighting,
+  wide = false,
   bedCount = 0,
   bedCrossfadeTo = 0,
   className,
@@ -59,6 +62,7 @@ function RoomBackdrop({
 }: {
   room: RoomId;
   lighting: RoomLighting;
+  wide?: boolean;
   bedCount?: number;
   bedCrossfadeTo?: number;
   className?: string;
@@ -71,33 +75,34 @@ function RoomBackdrop({
       key={animKey}
       className={"room-bg-stack" + (className ? " " + className : "")}
       data-room={room}
+      data-wide={wide ? "true" : undefined}
       data-bed-count={bedroom ? bedCount : undefined}
       onAnimationEnd={onAnimationEnd}
     >
-      <img className="room-bg" src={roomSrc(room)} alt="" draggable={false} />
+      <img className="room-bg" src={roomSrc(room, wide)} alt="" draggable={false} />
       <img
         className="room-bg room-light room-light-afternoon"
-        src={afternoonSrc(room)}
+        src={afternoonSrc(room, wide)}
         style={{ opacity: lighting.afternoon }}
         alt=""
         draggable={false}
       />
       <img
         className="room-bg room-light room-light-night"
-        src={bedroom ? nightBedroomSrc(bedCount) : nightSrc(room)}
+        src={bedroom ? nightBedroomSrc(bedCount, wide) : nightSrc(room, wide)}
         style={{ opacity: lighting.night }}
         alt=""
         draggable={false}
-        data-night-src={bedroom ? nightBedroomSrc(bedCount) : undefined}
+        data-night-src={bedroom ? nightBedroomSrc(bedCount, wide) : undefined}
       />
       {bedroom && bedCrossfadeTo > bedCount ? (
         <img
           key={"bed-fade-" + bedCrossfadeTo}
           className="room-bg room-light room-light-night bedroom-bed-crossfade"
-          src={nightBedroomSrc(bedCrossfadeTo)}
+          src={nightBedroomSrc(bedCrossfadeTo, wide)}
           alt=""
           draggable={false}
-          data-night-src={nightBedroomSrc(bedCrossfadeTo)}
+          data-night-src={nightBedroomSrc(bedCrossfadeTo, wide)}
         />
       ) : null}
     </div>
@@ -163,6 +168,7 @@ export default function RoomView({
   const poseRef = useRef(pose);
   const targetRef = useRef<{ x: number; y: number } | null>(null);
   const pathRef = useRef<Pt[]>([]);
+  const widePhone = useWidePhone();
   const areaRef = useRef<{ key: string; area: WalkArea } | null>(null);
   const keysRef = useRef({ left: false, right: false, up: false, down: false });
   const [renderPose, setRenderPose] = useState(pose);
@@ -265,7 +271,7 @@ export default function RoomView({
   // so the 20th tap fades straight into the picture with no flash.
   useEffect(() => {
     if (room !== "checkin") return;
-    for (const src of EASTER_EGG_SOURCES) {
+    for (const src of easterEggSources(widePhone)) {
       const image = new Image();
       image.src = src;
       void image.decode?.().catch(() => undefined);
@@ -325,9 +331,10 @@ export default function RoomView({
     if (!stage) return null;
     const rect = stage.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
-    const key = room + "|" + Math.round(rect.width) + "|" + Math.round(rect.height);
+    const wide = isWidePhoneViewport(rect.width, rect.height);
+    const key = room + "|" + (wide ? "w" : "s") + "|" + Math.round(rect.width) + "|" + Math.round(rect.height);
     if (!areaRef.current || areaRef.current.key !== key) {
-      areaRef.current = { key, area: new WalkArea(zoneFor(room), rect.width, rect.height) };
+      areaRef.current = { key, area: new WalkArea(zoneFor(room, wide), rect.width, rect.height) };
     }
     return areaRef.current.area;
   };
@@ -484,9 +491,15 @@ export default function RoomView({
   // Values 1000..2000 stay inside the .room-actors layer (z-index 3), below the HUD (5) and dialogue (7).
   const depthZFor = (feetY: number) => 1000 + Math.round(Math.min(1, Math.max(0, feetY)) * 1000);
   const kidSpot = (kid: { id: string; waiting: boolean; room?: RoomId }, index: number): { x: number; y: number } => {
-    if (kid.waiting || kid.room === "checkin") return { x: CHECKIN_SPOT, y: 0.86 };
-    if ((kid.room ?? "living") === "living") return livingSpot(kid.id, index);
-    return { x: fulfillmentSpotX(index), y: 0.86 };
+    if (kid.waiting || kid.room === "checkin") {
+      return { x: widePhone ? toWideCenteredX(CHECKIN_SPOT) : CHECKIN_SPOT, y: 0.86 };
+    }
+    if ((kid.room ?? "living") === "living") {
+      const spot = livingSpot(kid.id, index);
+      return widePhone ? { x: toWideCenteredX(spot.x), y: spot.y } : spot;
+    }
+    const fx = fulfillmentSpotX(index);
+    return { x: widePhone ? toWideCenteredX(fx) : fx, y: 0.86 };
   };
 
   // Tapping a kid (never the thought bubble) opens the Option 4 dialogue, never with a Help button.
@@ -585,6 +598,7 @@ export default function RoomView({
       <RoomBackdrop
         room={shownRoom}
         lighting={lighting}
+        wide={widePhone}
         bedCount={bedCount}
         bedCrossfadeTo={bedCrossfadeTo}
       />
@@ -592,6 +606,7 @@ export default function RoomView({
         <RoomBackdrop
           room={fadingRoom}
           lighting={lighting}
+          wide={widePhone}
           bedCount={bedCount}
           bedCrossfadeTo={bedCrossfadeTo}
           className="room-bg-fade"
@@ -601,13 +616,14 @@ export default function RoomView({
       ) : null}
       {sparkleToken ? <HelpSparkles key={sparkleToken} /> : null}
       {room === "checkin" && eggPhase === "closed" && !eggBlocked ? (
-        <EntranceFrameHotspot stageRef={stageRef} onTap={tapEntranceFrame} />
+        <EntranceFrameHotspot stageRef={stageRef} wide={widePhone} onTap={tapEntranceFrame} />
       ) : null}
       {eggPhase !== "closed" ? (
         <EasterEgg
           phase={eggPhase}
           lighting={lighting}
           sparkleToken={eggSparkleToken}
+          wide={widePhone}
           onTap={tapEasterEgg}
           onFadedIn={() => setEggPhase((phase) => (phase === "in" ? "open" : phase))}
           onFadedOut={() => {

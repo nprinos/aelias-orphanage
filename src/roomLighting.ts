@@ -26,10 +26,10 @@ export function roomLightingAt(minutes: number): RoomLighting {
   };
 }
 
-export function afternoonSrc(room: RoomId): string {
-  return "./rooms/afternoon/" + room + ".webp";
+export function afternoonSrc(room: RoomId, wide = false): string {
+  return (wide ? "./rooms/wide/afternoon/" : "./rooms/afternoon/") + room + ".webp";
 }
 
-export function nightSrc(room: RoomId): string {
-  return "./rooms/night/" + room + ".webp";
+export function nightSrc(room: RoomId, wide = false): string {
+  return (wide ? "./rooms/wide/night/" : "./rooms/night/") + room + ".webp";
 }

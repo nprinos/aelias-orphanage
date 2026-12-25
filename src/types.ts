@@ -62,6 +62,6 @@ export function portraitSrc(id: number): string {
   return `./chars/portrait_${String(safe).padStart(2, "0")}.png`;
 }
 
-export function roomSrc(room: RoomId): string {
-  return `./rooms/${room}.png`;
+export function roomSrc(room: RoomId, wide = false): string {
+  return wide ? `./rooms/wide/${room}.webp` : `./rooms/${room}.png`;
 }

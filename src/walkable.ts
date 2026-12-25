@@ -61,8 +61,51 @@ const DAY: Record<RoomId, Zone> = {
   },
 };
 
-export function zoneFor(room: RoomId): Zone {
-  return DAY[room];
+
+/**
+ * Wide landscape iPhone (2.17:1, 1280x589) walkable zones approved by Niko (Dec 25, 2026).
+ * Exact normalized 0..1 coordinates relative to the 1280x589 wide room artwork (public/rooms/wide/).
+ */
+const WIDE_DAY: Record<RoomId, Zone> = {
+  checkin: {
+    w: 1280, h: 589,
+    floor: [[0.16562, 0.78268], [0.90703, 0.78268], [0.90703, 0.92869], [0.16562, 0.92869]],
+    obstacles: [],
+  },
+  living: {
+    w: 1280, h: 589,
+    floor: [[0.26172, 0.80645], [0.73984, 0.80645], [0.73984, 0.86248], [0.85703, 0.86248], [0.85703, 0.93548], [0.14297, 0.93548], [0.14297, 0.86248], [0.26172, 0.86248]],
+    obstacles: [],
+  },
+  kitchen: {
+    w: 1280, h: 589,
+    floor: [[0.39219, 0.80815], [0.71562, 0.80815], [0.71562, 0.93718], [0.39219, 0.93718]],
+    obstacles: [],
+  },
+  playroom: {
+    w: 1280, h: 589,
+    floor: [[0.16328, 0.78438], [0.79375, 0.78438], [0.79375, 0.93379], [0.16328, 0.93379]],
+    obstacles: [],
+  },
+  library: {
+    w: 1280, h: 589,
+    floor: [[0.25703, 0.86248], [0.62344, 0.86248], [0.62344, 0.94397], [0.25703, 0.94397]],
+    obstacles: [],
+  },
+  bathroom: {
+    w: 1280, h: 589,
+    floor: [[0.45078, 0.79966], [0.58203, 0.79966], [0.58203, 0.86248], [0.73906, 0.86248], [0.73906, 0.95756], [0.25703, 0.95756], [0.25703, 0.86248], [0.45078, 0.86248]],
+    obstacles: [],
+  },
+  bedroom: {
+    w: 1280, h: 589,
+    floor: [[0.35313, 0.81494], [0.65859, 0.81494], [0.65859, 0.96435], [0.35313, 0.96435]],
+    obstacles: [],
+  },
+};
+
+export function zoneFor(room: RoomId, wide = false): Zone {
+  return wide ? WIDE_DAY[room] : DAY[room];
 }
 
 /** Maps stage fractions (Aelia's feet) <-> image fractions for object-fit: cover, centered. */

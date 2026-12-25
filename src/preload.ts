@@ -1,6 +1,7 @@
 import { KID_PROFILES } from "./game";
 import { ROOMS } from "./rooms";
 import { afternoonSrc, nightSrc } from "./roomLighting";
+import { isWidePhoneViewport } from "./widePhone";
 import { CHARACTER_COUNT, characterRoomSrc, portraitSrc, roomSrc } from "./types";
 
 let preloadPromise: Promise<void> | null = null;
@@ -16,6 +17,7 @@ function loadImage(src: string): Promise<void> {
 
 export function preloadGameArt(): Promise<void> {
   if (!preloadPromise) {
+    const wide = isWidePhoneViewport();
     const sources = [
       "./title/title_norays.png",
       // Starry night exterior (frame 1 of the midnight video), decoded before midnight so it never pops.
@@ -32,14 +34,14 @@ export function preloadGameArt(): Promise<void> {
       "./assets/v4/images/day10_congrats.jpg",
       ...KID_PROFILES.map((kid) => kid.sprite),
       // Night Bedroom with 1..8 kids tucked in, decoded before bedtime so the tuck-in crossfade never flashes.
-      ...Array.from({ length: 8 }, (_, index) => `./rooms/night/bedroom_${index + 1}.webp`),
+      ...Array.from({ length: 8 }, (_, index) => (wide ? `./rooms/wide/night/bedroom_${index + 1}.webp` : `./rooms/night/bedroom_${index + 1}.webp`)),
       // Same choice as the room walker: 1x sprite on standard screens, full sprite on Retina.
       ...Array.from({ length: CHARACTER_COUNT }, (_, index) => characterRoomSrc(index + 1)),
       ...Array.from({ length: CHARACTER_COUNT }, (_, index) => portraitSrc(index + 1)),
-      ...ROOMS.map((room) => roomSrc(room.id)),
+      ...ROOMS.map((room) => roomSrc(room.id, wide)),
       // Option 2 Afternoon + Night lighting for every room, decoded before play so the clock fades never pop.
-      ...ROOMS.map((room) => afternoonSrc(room.id)),
-      ...ROOMS.map((room) => nightSrc(room.id)),
+      ...ROOMS.map((room) => afternoonSrc(room.id, wide)),
+      ...ROOMS.map((room) => nightSrc(room.id, wide)),
     ];
     preloadPromise = Promise.all(sources.map((src) => loadImage(src))).then(() => undefined);
   }
