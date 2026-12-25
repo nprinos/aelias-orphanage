@@ -54,6 +54,83 @@ let fallbackRetryAttempt = 0;
 // (iPad Safari can defer it until the next tap) and resolves later must not start playing.
 let fallbackEpoch = 0;
 
+function webAudioAvailable(): boolean {
+  if (typeof window === "undefined") return false;
+  return !!(window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext);
+}
+
+let silentUnlockPlayed = false;
+
+/**
+ * iOS unlock, must run synchronously inside the user gesture (before any await): resume the shared
+ * AudioContext and, the first time, play a 1-sample silent buffer. Any await before ctx.resume()
+ * lets the iOS gesture token expire, leaving the context "suspended".
+ */
+function unlockContextSync(fromGesture = true): void {
+  if (!webAudioAvailable()) return;
+  try {
+    const ctx = ensureContext();
+    if ((ctx.state as string) !== "running") {
+      void ctx.resume().then(() => startWebAudioLoopsIfReady()).catch(() => undefined);
+    }
+    // Only a real user gesture counts as the unlock; a load-time call must not use up the silent buffer.
+    if (fromGesture && !silentUnlockPlayed) {
+      silentUnlockPlayed = true;
+      try {
+        const silent = ctx.createBuffer(1, 1, 22050);
+        const node = ctx.createBufferSource();
+        node.buffer = silent;
+        node.connect(ctx.destination);
+        node.start(0);
+      } catch {
+        /* ignore */
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+let webAudioRetryTimer: number | null = null;
+let webAudioRetryAttempt = 0;
+
+/** Start the GainNode buffer loops once both stems are decoded and the context is running. */
+function startWebAudioLoopsIfReady(): void {
+  if (!context || !pianoBuffer || !birdsBuffer) return;
+  if ((context.state as string) !== "running") return;
+  if (pianoSource && birdsSource) return;
+  startSource();
+  applyGain();
+  if (nightActive) {
+    if (pianoGain) setGainNow(pianoGain.gain, pianoLevel() * nightPianoLevel);
+    if (birdsGain) setGainNow(birdsGain.gain, nightBirdsLevel);
+  }
+  logMusic("webaudio-loops-started");
+}
+
+/** Decode both stems (retrying on transient failure) and start the loops when possible. */
+function ensureWebAudioMusic(): void {
+  if (!webAudioAvailable()) return;
+  if (pianoBuffer && birdsBuffer) {
+    startWebAudioLoopsIfReady();
+    return;
+  }
+  void decodeTrack()
+    .then(() => {
+      webAudioRetryAttempt = 0;
+      startWebAudioLoopsIfReady();
+    })
+    .catch(() => {
+      if (webAudioRetryTimer !== null) return;
+      const delay = Math.min(8000, 1000 * 2 ** Math.min(webAudioRetryAttempt, 3));
+      webAudioRetryAttempt++;
+      webAudioRetryTimer = window.setTimeout(() => {
+        webAudioRetryTimer = null;
+        ensureWebAudioMusic();
+      }, delay);
+    });
+}
+
 function targetGain(): number {
   return settings.soundOn ? settings.volume : 0;
 }
@@ -390,15 +467,13 @@ function nightLevelsAt(t: number): { piano: number; birds: number } {
 }
 
 /**
- * Set a gain as an explicit audio-clock event on the audio thread. Equivalent to assigning `.value`,
- * but written explicitly so the change is always committed by WebKit's audio rendering thread.
+ * Glide a stem gain toward its target on the audio thread (time constant 20 ms), the same way the
+ * master gain is written. Smooth and click-free on iOS WebKit, including when the target is 0 or 1.
  */
 function setGainNow(param: AudioParam, value: number): void {
   if (context && (context.state as string) !== "closed") {
     try {
-      const now = context.currentTime;
-      param.cancelScheduledValues(now);
-      param.setValueAtTime(value, now);
+      param.setTargetAtTime(value, context.currentTime, 0.02);
       return;
     } catch {
       /* fall through */
@@ -575,6 +650,18 @@ export function isAudioPlaying(): boolean {
 async function startAudioOnce(): Promise<void> {
   installDebug();
   applyGain();
+  if (webAudioAvailable()) {
+    // Web Audio exists (always on iOS 15+): never use the <audio> fallback, whose volume iOS ignores.
+    unlockContextSync(false);
+    ensureWebAudioMusic();
+    try {
+      await decodeTrack();
+    } catch {
+      /* retried by ensureWebAudioMusic */
+    }
+    startWebAudioLoopsIfReady();
+    return;
+  }
   try {
     const ctx = ensureContext();
     await decodeTrack();
@@ -634,6 +721,8 @@ export function tryStartAudio(): Promise<void> {
 }
 
 export function unlockAudioFromGesture(): void {
+  // Synchronously, still inside the gesture, before tryStartAudio can hit any await.
+  unlockContextSync();
   void tryStartAudio();
 }
 
@@ -754,4 +843,15 @@ export async function playEffect(
   }
   playElementFallback(src, volume);
   return "element";
+}
+
+// Decode the music stems as soon as the module loads, so they are ready before the user taps Play.
+if (typeof window !== "undefined" && webAudioAvailable()) {
+  try {
+    const ctx = ensureContext();
+    ctx.addEventListener("statechange", () => startWebAudioLoopsIfReady());
+    ensureWebAudioMusic();
+  } catch {
+    /* ignore */
+  }
 }
