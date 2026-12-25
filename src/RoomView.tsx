@@ -495,8 +495,7 @@ export default function RoomView({
       return { x: widePhone ? toWideCenteredX(CHECKIN_SPOT) : CHECKIN_SPOT, y: 0.86 };
     }
     if ((kid.room ?? "living") === "living") {
-      const spot = livingSpot(kid.id, index);
-      return widePhone ? { x: toWideCenteredX(spot.x), y: spot.y } : spot;
+      return livingSpot(kid.id, index);
     }
     const fx = fulfillmentSpotX(index);
     return { x: widePhone ? toWideCenteredX(fx) : fx, y: 0.86 };
