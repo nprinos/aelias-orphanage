@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import AnalogClock from "./AnalogClock";
 import HelpSparkles from "./HelpSparkles";
 import AvatarHud from "./AvatarHud";
@@ -138,6 +138,9 @@ type RoomViewProps = {
 
 const WALK_SPEED = 0.28;
 
+/** Living Room fade-in after a completed need (same 1.6 s as the post-Help fade-out). */
+const LIVING_RETURN_FADE_MS = 1600;
+
 export default function RoomView({
   room,
   characterId,
@@ -225,11 +228,13 @@ export default function RoomView({
   // Living Room return fade-in: after a kid's post-Help fade-out (1.6s) finishes, the kid is moved back to
   // the Living Room. Instead of popping in, they fade in there (same 1.6s ease-in-out as the fade-out).
   // Detected from the helpPhase -> cleared transition, so it only ever applies to a completed need.
-  // The flag stays until the kid has actually been drawn in the Living Room and the fade-in ended, so a
-  // kid who returns while the player is in another room still fades in when the player gets back.
+  // The fade-in runs on the wall clock (performance.now()): its start time is recorded the moment the kid
+  // is back in the Living Room, whichever room the player is in. If the player only enters the Living Room
+  // later, the kid is drawn at the progress already reached (negative animation-delay), or fully visible
+  // straight away once 1.6 s have passed, so the fade-in never waits for the player to come back.
   const helpPhaseSeen = useRef(new Map<string, KidState["helpPhase"]>());
   const minutesSeen = useRef(minutes);
-  const [livingFadeIn, setLivingFadeIn] = useState<Record<string, true>>({});
+  const [livingFadeIn, setLivingFadeIn] = useState<Record<string, number>>({});
   useEffect(() => {
     const seen = helpPhaseSeen.current;
     // Morning / new day (clock jumps back): kids wake up in the Living Room, which is not a need return.
@@ -244,32 +249,60 @@ export default function RoomView({
       if (!newDay && before && !kid.helpPhase && !kid.asleep && (kid.room ?? "living") === "living") returned.push(kid.id);
     }
     for (const id of [...seen.keys()]) if (!present.has(id)) seen.delete(id);
+    const now = performance.now();
     setLivingFadeIn((prev) => {
       let next = prev;
       if (newDay && Object.keys(prev).length) next = {};
-      // Drop the flag if the kid left the Living Room again (escorted to a need) before being shown there.
       for (const id of Object.keys(next)) {
         const kid = kids.find((item) => item.id === id);
-        if (!kid || (kid.room ?? "living") !== "living") {
+        // Drop the start time once the 1.6 s fade-in has run out (it can never re-trigger), or if the kid
+        // left the Living Room again (escorted to a need) before the fade-in finished.
+        if (!kid || (kid.room ?? "living") !== "living" || now - next[id] >= LIVING_RETURN_FADE_MS) {
           if (next === prev) next = { ...prev };
           delete next[id];
         }
       }
       if (returned.length) {
         if (next === prev) next = { ...prev };
-        for (const id of returned) next[id] = true;
+        for (const id of returned) next[id] = now;
       }
       return next;
     });
   }, [kids, minutes]);
+  // Expire the start times on the wall clock even if nothing else re-renders meanwhile.
+  useEffect(() => {
+    const starts = Object.values(livingFadeIn);
+    if (!starts.length) return;
+    const now = performance.now();
+    const wait = Math.max(0, Math.min(...starts) + LIVING_RETURN_FADE_MS - now);
+    const timer = window.setTimeout(() => {
+      const t = performance.now();
+      setLivingFadeIn((prev) => {
+        const kept = Object.entries(prev).filter(([, started]) => t - started < LIVING_RETURN_FADE_MS);
+        return kept.length === Object.keys(prev).length ? prev : Object.fromEntries(kept);
+      });
+    }, wait + 20);
+    return () => window.clearTimeout(timer);
+  }, [livingFadeIn]);
   const finishLivingFadeIn = (kidId: string) => {
     setLivingFadeIn((prev) => {
-      if (!prev[kidId]) return prev;
+      if (prev[kidId] === undefined) return prev;
       const next = { ...prev };
       delete next[kidId];
       return next;
     });
   };
+  // Stable callback ref (called once when the kid element is mounted): start the 1.6 s fade-in at the
+  // wall-clock progress already reached, before the first paint, so there is no flash of full opacity.
+  const livingFadeInRef = useRef(livingFadeIn);
+  livingFadeInRef.current = livingFadeIn;
+  const bindLivingReturnFade = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const started = livingFadeInRef.current[node.dataset.kid ?? ""];
+    if (started === undefined) return;
+    const elapsed = Math.max(0, performance.now() - started);
+    node.style.animationDelay = String(-Math.min(elapsed, LIVING_RETURN_FADE_MS)) + "ms";
+  }, []);
 
 
   // Leaving the room (Settings → Back to Title → New Game) must close Settings and the map
@@ -793,7 +826,10 @@ export default function RoomView({
             ? " is-settling"
             : kid.arriving
               ? " is-arriving-in"
-              : !kid.waiting && room === "living" && livingFadeIn[kid.id]
+              : !kid.waiting &&
+                  room === "living" &&
+                  livingFadeIn[kid.id] !== undefined &&
+                  performance.now() - livingFadeIn[kid.id] < LIVING_RETURN_FADE_MS
                 ? " is-living-return-in"
                 : "";
         const depthZ = depthZFor(spot.y);
@@ -803,6 +839,7 @@ export default function RoomView({
             className={`kid-actor ${room === "bedroom" ? "is-bedroom" : ""}${fadeClass}`}
             data-kid={kid.id}
             data-kid-room={kid.room ?? "living"}
+            ref={fadeClass === " is-living-return-in" ? bindLivingReturnFade : undefined}
             onAnimationEnd={(event) => {
               // Only this element's own fade-in (never the img's breathing animation bubbling up).
               if (event.target !== event.currentTarget || event.animationName !== "kid-living-return-in") return;
