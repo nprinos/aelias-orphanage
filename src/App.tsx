@@ -235,9 +235,17 @@ export default function App() {
     });
   };
 
+  /** Screen change requested while another crossfade was running: run as soon as that crossfade ends. */
+  const queuedGoRef = useRef<{ next: Screen; nextGame: SaveData } | null>(null);
   const goTo = (next: Screen, nextGame: SaveData) => {
     const from = screenRef.current;
-    if (fadingRef.current || next === from) return;
+    if (next === from) return;
+    if (fadingRef.current) {
+      // Never silently drop a screen change (the midnight -> morning change used to be lost when the
+      // night ended while the room -> night crossfade was still running, freezing the night overlay).
+      queuedGoRef.current = { next, nextGame };
+      return;
+    }
     fadingRef.current = true;
     screenRef.current = next;
     const slow = next === "gameover";
@@ -256,12 +264,16 @@ export default function App() {
       setLeaving(null);
       setSlowFade(false);
       fadingRef.current = false;
+      const queued = queuedGoRef.current;
+      queuedGoRef.current = null;
+      if (queued && queued.next !== screenRef.current) goToRef.current(queued.next, queued.nextGame);
     })();
   };
   goToRef.current = goTo;
 
   const nightTimersRef = useRef<number[]>([]);
   const nightDoneRef = useRef(false);
+  const finishNightRef = useRef<() => void>(() => undefined);
 
   const clearNightTimers = () => {
     nightTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -271,6 +283,14 @@ export default function App() {
   /** Midnight video finished (or the safety timeout fired): morning begins, next day starts. */
   const finishNight = useCallback(() => {
     if (!nightStartedRef.current || nightDoneRef.current) return;
+    // Never wake the kids / switch to the Living Room while the night exterior is still fading in:
+    // if the night ends early, wait until the overlay is fully opaque and the crossfade has settled.
+    const nightLayer = document.querySelector(".night-layer");
+    const overlayOpaque = !!nightLayer && nightLayer.classList.contains("night-picture-ready") && Number(getComputedStyle(nightLayer).opacity) >= 0.99;
+    if (!overlayOpaque || fadingRef.current) {
+      nightTimersRef.current.push(window.setTimeout(() => finishNightRef.current(), 50));
+      return;
+    }
     nightDoneRef.current = true;
     clearNightTimers();
     // The live piano + birds are already back at full level by the end of the video: just make sure.
@@ -298,6 +318,8 @@ export default function App() {
     setPendingLevelGlow(true);
     goToRef.current("room", saved);
   }, []);
+
+  finishNightRef.current = finishNight;
 
   const startNight = useCallback(() => {
     const current = gameRef.current;

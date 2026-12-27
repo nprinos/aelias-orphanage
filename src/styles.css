@@ -1049,14 +1049,7 @@ img {
 }
 
 .clock-face-cover {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 46%;
-  height: 46%;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background: #fff3d6;
+  display: none;
 }
 
 .clock-hand {
@@ -1104,6 +1097,7 @@ img {
 .kid-actor {
   position: absolute;
   z-index: 3;
+  transition: none; /* room changes never slide a kid from its old spot to its new one */
   height: 49vh;
   padding: 0;
   border: 0;
@@ -1751,6 +1745,22 @@ img {
 /* Check-in arrival: gentle fade-in of the arriving kid (opacity only; breathing on the img is untouched). */
 .kid-actor.is-arriving-in { animation: kid-arrive-in 0.6s ease-out both; }
 @keyframes kid-arrive-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Living Room return after a completed need: kid fades in (opacity only, on the .kid-actor wrapper, so the
+   lucy-breathe animation on the img and the inline depth z-index are untouched). "both" applies opacity 0
+   before the first painted frame, so there is no 1-frame flash. Same 1.6s ease-in-out as the fade-out. */
+.kid-actor.is-living-return-in { animation: kid-living-return-in 1.6s ease-in-out both; }
+@keyframes kid-living-return-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Room switch (0.5 s room crossfade): kids of the previous room fade out with it, on their own layer above
+   the characters (below the HUD at 5), at their previous spots. Opacity only, so breathing and depth stay intact. */
+.room-actors-outgoing { z-index: 4; pointer-events: none; }
+.room-actors-outgoing .kid-actor { pointer-events: none; }
+.kid-actor.is-room-exit-out { animation: kid-room-exit-out 500ms ease-in-out forwards; }
+@keyframes kid-room-exit-out { from { opacity: 1; } to { opacity: 0; } }
+/* Kids of the new room stay invisible through the 0.5 s crossfade, then fade in at their exact new-room spot. */
+.kid-actor.is-room-enter-in { animation: kid-room-enter-in 450ms ease-in-out 500ms both; }
+@keyframes kid-room-enter-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* Bedroom: kids shrink by the exact same factor as Aelia (58/73), keeping kid-to-Aelia proportions. */
 .kid-actor.is-bedroom {

@@ -118,18 +118,59 @@ export default function NightTransition({ onFinished, onPictureReady }: NightTra
     } catch {
       /* ignore */
     }
-    const attempt = video.play();
-    if (attempt) {
+    // A rejected play() (e.g. AbortError on iOS WKWebView when playback is interrupted) must NOT end the
+    // night: that used to call finishNight right at the start of the midnight crossfade. Retry a few times;
+    // if the video still cannot play, keep the night picture and run the full 17.5 s on the wall clock
+    // (soundtrack timeline included) before moving on to morning.
+    let playRetries = 0;
+    let retryTimer = 0;
+    let fallbackStart = 0;
+    let fallbackTimer = 0;
+    const startFallbackClock = () => {
+      if (cancelled || finishedRef.current || fallbackStart) return;
+      fallbackStart = performance.now();
+      begin();
+      fallbackTimer = window.setInterval(() => {
+        if (cancelled || finishedRef.current) return;
+        const t = (performance.now() - fallbackStart) / 1000;
+        updateNightMusic(Math.min(MIDNIGHT_VIDEO_MS / 1000, t));
+        if (t * 1000 >= MIDNIGHT_VIDEO_MS) finish();
+      }, 50);
+    };
+    const tryPlay = () => {
+      if (cancelled || finishedRef.current) return;
+      let attempt: Promise<void> | undefined;
+      try {
+        attempt = video.play();
+      } catch {
+        attempt = Promise.reject(new Error("play failed"));
+      }
+      if (!attempt) return;
       attempt.catch(() => {
-        if (cancelled) return;
-        finish();
+        if (cancelled || finishedRef.current) return;
+        if (!video.paused && !video.ended) return; // actually playing
+        if (playRetries < 5) {
+          playRetries += 1;
+          retryTimer = window.setTimeout(tryPlay, 250);
+          return;
+        }
+        startFallbackClock();
       });
-    }
+    };
+    tryPlay();
+    const onError = () => {
+      if (cancelled || finishedRef.current) return;
+      startFallbackClock();
+    };
+    video.addEventListener("error", onError);
 
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(raf);
       window.clearInterval(backupTimer);
+      window.clearTimeout(retryTimer);
+      window.clearInterval(fallbackTimer);
+      video.removeEventListener("error", onError);
       video.removeEventListener("ended", onEnded);
       video.removeEventListener("playing", onPlaying);
       video.removeEventListener("timeupdate", follow);

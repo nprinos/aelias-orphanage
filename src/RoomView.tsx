@@ -222,6 +222,55 @@ export default function RoomView({
     return () => window.clearTimeout(timer);
   }, [waitingKid]);
 
+  // Living Room return fade-in: after a kid's post-Help fade-out (1.6s) finishes, the kid is moved back to
+  // the Living Room. Instead of popping in, they fade in there (same 1.6s ease-in-out as the fade-out).
+  // Detected from the helpPhase -> cleared transition, so it only ever applies to a completed need.
+  // The flag stays until the kid has actually been drawn in the Living Room and the fade-in ended, so a
+  // kid who returns while the player is in another room still fades in when the player gets back.
+  const helpPhaseSeen = useRef(new Map<string, KidState["helpPhase"]>());
+  const minutesSeen = useRef(minutes);
+  const [livingFadeIn, setLivingFadeIn] = useState<Record<string, true>>({});
+  useEffect(() => {
+    const seen = helpPhaseSeen.current;
+    // Morning / new day (clock jumps back): kids wake up in the Living Room, which is not a need return.
+    const newDay = minutes < minutesSeen.current;
+    minutesSeen.current = minutes;
+    const returned: string[] = [];
+    const present = new Set<string>();
+    for (const kid of kids) {
+      present.add(kid.id);
+      const before = seen.get(kid.id);
+      seen.set(kid.id, kid.helpPhase);
+      if (!newDay && before && !kid.helpPhase && !kid.asleep && (kid.room ?? "living") === "living") returned.push(kid.id);
+    }
+    for (const id of [...seen.keys()]) if (!present.has(id)) seen.delete(id);
+    setLivingFadeIn((prev) => {
+      let next = prev;
+      if (newDay && Object.keys(prev).length) next = {};
+      // Drop the flag if the kid left the Living Room again (escorted to a need) before being shown there.
+      for (const id of Object.keys(next)) {
+        const kid = kids.find((item) => item.id === id);
+        if (!kid || (kid.room ?? "living") !== "living") {
+          if (next === prev) next = { ...prev };
+          delete next[id];
+        }
+      }
+      if (returned.length) {
+        if (next === prev) next = { ...prev };
+        for (const id of returned) next[id] = true;
+      }
+      return next;
+    });
+  }, [kids, minutes]);
+  const finishLivingFadeIn = (kidId: string) => {
+    setLivingFadeIn((prev) => {
+      if (!prev[kidId]) return prev;
+      const next = { ...prev };
+      delete next[kidId];
+      return next;
+    });
+  };
+
 
   // Leaving the room (Settings → Back to Title → New Game) must close Settings and the map
   // so they are not still open when the player returns to the Living Room.
@@ -240,6 +289,12 @@ export default function RoomView({
 
   const wasInteractive = useRef(false);
   const roomSeen = useRef(room);
+  // Midnight-to-morning: while the room is not interactive (night overlay up), the saved pose only changes
+  // when morning resets the player to the Living Room spawn (0.42, 0.86). Apply that reset to the drawn
+  // walker immediately, while the night overlay is still fully opaque, instead of waiting until the room
+  // becomes interactive again (after the 1.4 s morning crossfade), which made the character stand at its
+  // midnight spot through the reveal and then jump to the spawn.
+  const poseWhileIdle = useRef(pose);
 
   useEffect(() => {
     if (interactive && !wasInteractive.current) {
@@ -249,6 +304,17 @@ export default function RoomView({
       pathRef.current = [];
     }
     wasInteractive.current = interactive;
+  }, [interactive, pose]);
+
+  useEffect(() => {
+    const prev = poseWhileIdle.current;
+    poseWhileIdle.current = pose;
+    if (interactive) return;
+    if (prev.x === pose.x && prev.y === pose.y && prev.facing === pose.facing) return;
+    poseRef.current = pose;
+    setRenderPose(pose);
+    targetRef.current = null;
+    pathRef.current = [];
   }, [interactive, pose]);
 
   useEffect(() => {
@@ -502,6 +568,62 @@ export default function RoomView({
     return { x: widePhone ? toWideCenteredX(fx) : fx, y: 0.86 };
   };
 
+  // Room-switch kid fades (Niko, 2026-12-27): when the room changes, the kids that were standing in the
+  // previous room are kept on screen as a non-interactive "outgoing" copy at their previous spots and fade
+  // out over the same 0.5 s ease-in-out as the room crossfade. The kids of the new room stay invisible
+  // during that 0.5 s and then fade in (0.45 s ease-in-out) at their exact spots in the new room, so no kid
+  // is ever seen at its new need-room position on top of the still-fading previous room.
+  type KidFadeSnapshot = {
+    id: string;
+    x: number;
+    y: number;
+    bedroom: boolean;
+    sprite: string;
+    bubble: NeedType | null;
+    sad: boolean;
+    fadeClass: string;
+  };
+  const paintedKids = useRef<{ room: RoomId; kids: KidFadeSnapshot[] } | null>(null);
+  const outgoingKids = useRef<{ seq: number; kids: KidFadeSnapshot[] } | null>(null);
+  const [kidFadeSeq, setKidFadeSeq] = useState(0);
+  const roomKidsSnapshot = (forRoom: RoomId): KidFadeSnapshot[] =>
+    visibleKids.map((kid, index) => {
+      const spot = kidSpot(kid, index);
+      const leaving = kid.leaving || kid.helpPhase === "fade" || kid.wrongFade;
+      const missedBedtime = !kid.waiting && kid.need === "sleep" && !kid.asleep && minutes >= ELEVEN_THIRTY_PM;
+      return {
+        id: kid.id,
+        x: spot.x,
+        y: spot.y,
+        bedroom: forRoom === "bedroom",
+        sprite: kid.sprite ?? LUCY_SPRITE,
+        bubble: kid.need && !leaving ? kid.need : null,
+        sad: !!missedBedtime,
+        fadeClass: leaving ? " is-leaving-slow" : kid.settling ? " is-settling" : "",
+      };
+    });
+  const roomSwitchedNow = !!paintedKids.current && paintedKids.current.room !== room;
+  if (roomSwitchedNow && paintedKids.current) {
+    outgoingKids.current = { seq: outgoingKids.current ? outgoingKids.current.seq + 1 : 1, kids: paintedKids.current.kids };
+  }
+  // Active from the very first render of the new room (before the effect records the sequence).
+  const kidFadeActive = roomSwitchedNow || kidFadeSeq > 0;
+  paintedKids.current = { room, kids: roomKidsSnapshot(room) };
+  useEffect(() => {
+    if (!outgoingKids.current || outgoingKids.current.seq === kidFadeSeq) return;
+    setKidFadeSeq(outgoingKids.current.seq);
+  });
+  useEffect(() => {
+    if (!kidFadeSeq) return;
+    // 0.5 s room crossfade + 0.45 s kid fade-in.
+    const timer = window.setTimeout(() => {
+      if (outgoingKids.current && outgoingKids.current.seq === kidFadeSeq) outgoingKids.current = null;
+      setKidFadeSeq(0);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [kidFadeSeq]);
+  const outgoingSeq = kidFadeActive && outgoingKids.current ? outgoingKids.current.seq : 0;
+
   // Tapping a kid (never the thought bubble) opens the Option 4 dialogue, never with a Help button.
   const talkToKid = (kid: KidProfile & { id: string; waiting: boolean; need: NeedType | null; asleep: boolean }) => {
     if (kid.waiting) {
@@ -663,14 +785,23 @@ export default function RoomView({
             ? " is-settling"
             : kid.arriving
               ? " is-arriving-in"
-              : "";
+              : !kid.waiting && room === "living" && livingFadeIn[kid.id]
+                ? " is-living-return-in"
+                : kidFadeActive
+                  ? " is-room-enter-in"
+                  : "";
         const depthZ = depthZFor(spot.y);
         return (
           <div
-            key={kid.id}
+            key={`${room}-${kid.id}`}
             className={`kid-actor ${room === "bedroom" ? "is-bedroom" : ""}${fadeClass}`}
             data-kid={kid.id}
             data-kid-room={kid.room ?? "living"}
+            onAnimationEnd={(event) => {
+              // Only this element's own fade-in (never the img's breathing animation bubbling up).
+              if (event.target !== event.currentTarget || event.animationName !== "kid-living-return-in") return;
+              finishLivingFadeIn(kid.id);
+            }}
             style={{ left: `${spot.x * 100}%`, top: `${spot.y * 100}%`, zIndex: depthZ }}
             onPointerDown={(event) => event.stopPropagation()}
           >
@@ -740,6 +871,28 @@ export default function RoomView({
         );
       })}
       </div>
+      {outgoingSeq && outgoingKids.current ? (
+        <div className="room-actors room-actors-outgoing" key={"outgoing-" + outgoingSeq} aria-hidden="true">
+          {outgoingKids.current.kids.map((kid) => (
+            <div
+              key={kid.id}
+              className={"kid-actor is-room-exit-out" + (kid.bedroom ? " is-bedroom" : "") + kid.fadeClass}
+              data-kid={kid.id}
+              data-kid-outgoing="true"
+              style={{ left: kid.x * 100 + "%", top: kid.y * 100 + "%", zIndex: depthZFor(kid.y) }}
+            >
+              {kid.bubble ? (
+                <div className={"need-bubble-hit" + (kid.sad ? " is-missed-bedtime" : "")}>
+                  <NeedBubble need={kid.bubble} sad={kid.sad || undefined} />
+                </div>
+              ) : null}
+              <span className="kid-body">
+                <img src={kid.sprite} alt="" draggable={false} />
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       {wrongRoomMsg && !speech && !formOpen && !mapOpen
         ? (() => {
