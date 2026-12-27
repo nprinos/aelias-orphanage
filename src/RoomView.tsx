@@ -348,6 +348,7 @@ export default function RoomView({
     if (room === shownRoom) return;
     fadeKey.current += 1;
     setFadeToken(fadeKey.current);
+    // Every room switch (2026-12-27): the previous room leaves as one composited outgoing scene over 0.5 s.
     setFadingRoom(shownRoom);
     setShownRoom(room);
   }, [room, shownRoom]);
@@ -603,8 +604,13 @@ export default function RoomView({
       };
     });
   const roomSwitchedNow = !!paintedKids.current && paintedKids.current.room !== room;
+  // Every room switch: keep the previous room's kids (and Aelia) as an outgoing copy, drawn inside the
+  // single composited outgoing scene layer together with the previous room's background.
+  const outgoingWalker = useRef<{ seq: number; pose: Pose; bedroom: boolean; walking: boolean } | null>(null);
   if (roomSwitchedNow && paintedKids.current) {
-    outgoingKids.current = { seq: outgoingKids.current ? outgoingKids.current.seq + 1 : 1, kids: paintedKids.current.kids };
+    const seq = outgoingKids.current ? outgoingKids.current.seq + 1 : 1;
+    outgoingKids.current = { seq, kids: paintedKids.current.kids };
+    outgoingWalker.current = { seq, pose: { ...renderPose }, bedroom: paintedKids.current.room === "bedroom", walking };
   }
   // Active from the very first render of the new room (before the effect records the sequence).
   const kidFadeActive = roomSwitchedNow || kidFadeSeq > 0;
@@ -615,11 +621,11 @@ export default function RoomView({
   });
   useEffect(() => {
     if (!kidFadeSeq) return;
-    // 0.5 s room crossfade + 0.45 s kid fade-in.
+    // 0.5 s composited scene crossfade, plus a small margin.
     const timer = window.setTimeout(() => {
       if (outgoingKids.current && outgoingKids.current.seq === kidFadeSeq) outgoingKids.current = null;
       setKidFadeSeq(0);
-    }, 1000);
+    }, 600);
     return () => window.clearTimeout(timer);
   }, [kidFadeSeq]);
   const outgoingSeq = kidFadeActive && outgoingKids.current ? outgoingKids.current.seq : 0;
@@ -715,27 +721,29 @@ export default function RoomView({
     setEggPhase("out");
   };
 
+  // Composited 0.5 s crossfade for EVERY room switch (Niko, 2026-12-27: the old smooth half-second
+  // transition, but without ghosting). The new room (background + its kids + Aelia) is drawn at full
+  // opacity underneath from the very first frame. The previous room's background, its kids and Aelia are
+  // wrapped together in ONE outgoing scene layer on top (below the HUD), which fades 1 -> 0 over 0.5 s.
+  // Parent opacity flattens the whole old scene into one image first, so old kids never turn
+  // semi-transparent over the old room, and new kids never appear late or pop onto the old room.
+  // The new room's background follows the room prop in the same render (shownRoom only catches up in an
+  // effect, one painted frame later), so the first frame of a switch is already correct.
+  const switchPending = room !== shownRoom;
+  const backdropRoom = room;
+  const outgoingRoom = switchPending ? shownRoom : fadingRoom;
+  const outgoingSceneSeq = outgoingSeq;
+
   return (
     <div className="room-screen" ref={stageRef} onPointerDown={walkToPointer}>
       <RoomBackdrop
-        room={shownRoom}
+        room={backdropRoom}
         lighting={lighting}
         wide={widePhone}
         bedCount={bedCount}
         bedCrossfadeTo={bedCrossfadeTo}
       />
-      {fadingRoom ? (
-        <RoomBackdrop
-          room={fadingRoom}
-          lighting={lighting}
-          wide={widePhone}
-          bedCount={bedCount}
-          bedCrossfadeTo={bedCrossfadeTo}
-          className="room-bg-fade"
-          animKey={fadeToken}
-          onAnimationEnd={() => setFadingRoom(null)}
-        />
-      ) : null}
+
       {sparkleToken ? <HelpSparkles key={sparkleToken} /> : null}
       {room === "checkin" && eggPhase === "closed" && !eggBlocked ? (
         <EntranceFrameHotspot stageRef={stageRef} wide={widePhone} onTap={tapEntranceFrame} />
@@ -787,9 +795,7 @@ export default function RoomView({
               ? " is-arriving-in"
               : !kid.waiting && room === "living" && livingFadeIn[kid.id]
                 ? " is-living-return-in"
-                : kidFadeActive
-                  ? " is-room-enter-in"
-                  : "";
+                : "";
         const depthZ = depthZFor(spot.y);
         return (
           <div
@@ -871,26 +877,64 @@ export default function RoomView({
         );
       })}
       </div>
-      {outgoingSeq && outgoingKids.current ? (
-        <div className="room-actors room-actors-outgoing" key={"outgoing-" + outgoingSeq} aria-hidden="true">
-          {outgoingKids.current.kids.map((kid) => (
-            <div
-              key={kid.id}
-              className={"kid-actor is-room-exit-out" + (kid.bedroom ? " is-bedroom" : "") + kid.fadeClass}
-              data-kid={kid.id}
-              data-kid-outgoing="true"
-              style={{ left: kid.x * 100 + "%", top: kid.y * 100 + "%", zIndex: depthZFor(kid.y) }}
-            >
-              {kid.bubble ? (
-                <div className={"need-bubble-hit" + (kid.sad ? " is-missed-bedtime" : "")}>
-                  <NeedBubble need={kid.bubble} sad={kid.sad || undefined} />
+      {outgoingRoom && outgoingSceneSeq && outgoingKids.current ? (
+        <div
+          className="room-scene-outgoing"
+          key={"outgoing-scene-" + outgoingSceneSeq}
+          data-outgoing-room={outgoingRoom}
+          aria-hidden="true"
+          onAnimationEnd={(event) => {
+            if (event.target !== event.currentTarget) return;
+            setFadingRoom(null);
+          }}
+        >
+          <RoomBackdrop
+            room={outgoingRoom}
+            lighting={lighting}
+            wide={widePhone}
+            bedCount={bedCount}
+            bedCrossfadeTo={bedCrossfadeTo}
+          />
+          <div className="room-actors room-actors-outgoing">
+            {outgoingWalker.current && outgoingWalker.current.seq === outgoingKids.current.seq ? (
+              <div
+                className="room-walker-anchor"
+                style={{
+                  transform: "translate3d(" + (outgoingWalker.current.pose.x * 100) + "%, " + (outgoingWalker.current.pose.y * 100) + "%, 0)",
+                  zIndex: depthZFor(outgoingWalker.current.pose.y),
+                }}
+              >
+                <div
+                  className={"room-walker " + (outgoingWalker.current.walking ? "is-walking" : "") + " " + (outgoingWalker.current.bedroom ? "is-bedroom" : "")}
+                  style={{
+                    left: 0,
+                    top: 0,
+                    transform: "translate(-50%, -100%) scaleX(" + outgoingWalker.current.pose.facing + ")",
+                  }}
+                >
+                  <img src={characterRoomSrc(characterId)} alt="" draggable={false} />
                 </div>
-              ) : null}
-              <span className="kid-body">
-                <img src={kid.sprite} alt="" draggable={false} />
-              </span>
-            </div>
-          ))}
+              </div>
+            ) : null}
+            {outgoingKids.current.kids.map((kid) => (
+              <div
+                key={kid.id}
+                className={"kid-actor" + (kid.bedroom ? " is-bedroom" : "") + kid.fadeClass}
+                data-kid={kid.id}
+                data-kid-outgoing="true"
+                style={{ left: kid.x * 100 + "%", top: kid.y * 100 + "%", zIndex: depthZFor(kid.y) }}
+              >
+                {kid.bubble ? (
+                  <div className={"need-bubble-hit" + (kid.sad ? " is-missed-bedtime" : "")}>
+                    <NeedBubble need={kid.bubble} sad={kid.sad || undefined} />
+                  </div>
+                ) : null}
+                <span className="kid-body">
+                  <img src={kid.sprite} alt="" draggable={false} />
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       ) : null}
 

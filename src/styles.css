@@ -326,6 +326,11 @@ img {
   box-shadow: 0 3px 0 #8a5a2b, 0 5px 8px rgba(60, 35, 20, 0.24);
 }
 
+.story-btn.room-gear:active {
+  transform: scale(0.96);
+  box-shadow: 0 2px 6px rgba(60, 35, 20, 0.22);
+}
+
 .story-btn.play {
   background: linear-gradient(#ffd77a, #f2a33c);
   color: #5a2f12;
@@ -788,7 +793,8 @@ img {
   border-radius: 24px;
   background: linear-gradient(180deg, #fff6e6, #fde3c8);
   border: 5px solid #5a3921;
-  box-shadow: 0 6px 0 #c9944a, 0 10px 12px rgba(80, 45, 20, 0.24);
+  /* Brown/tan backing centred evenly around the card instead of the 6 px lump below. */
+  box-shadow: 0 0 0 5px #c9944a, 0 4px 12px rgba(80, 45, 20, 0.22);
   display: flex;
   align-items: center;
   padding: 0 14px 0 12px;
@@ -873,6 +879,8 @@ img {
 }
 
 .room-gear {
+  /* Brown "3D" lip (0 5px 0) removed so nothing sticks out below: the dark border circle is centred. */
+  box-shadow: 0 3px 8px rgba(60, 35, 20, 0.24);
   position: absolute;
   z-index: 5;
   left: max(16px, env(safe-area-inset-left));
@@ -922,7 +930,8 @@ img {
   border-radius: 34px;
   background: linear-gradient(180deg, #fbefd6, #f3dfb8);
   border: 6px solid #6b4a2b;
-  box-shadow: 0 10px 0 #b9853f, 0 16px 22px rgba(80, 45, 20, 0.32);
+  /* Brown/gold rim centred evenly around the map card instead of the 10 px lump below (iPhone and iPad, no resizing). */
+  box-shadow: 0 0 0 6px #b9853f, 0 6px 16px rgba(80, 45, 20, 0.28);
   padding: 12px;
 }
 
@@ -2230,4 +2239,97 @@ body {
     transform-origin: 50% 100%;
     bottom: calc(100% + 8px);
   }
+}
+
+/* iPhone landscape only (wide phones, aspect >= 1.95:1): the kid dialogue (arrival, idle, need, Help,
+   missed-bedtime lines) and the wrong-room notice are laid out in fixed design px and only shrink to 0.78
+   below 1100 px width, which is sized for the iPad's 768 px height. On a 430/390 px tall iPhone that made
+   the 222 px tall box cover ~52-57% of the screen. Scale it with the viewport height instead, so it keeps
+   the same share of the screen height as on iPad 4:3 (768 px). iPad and desktop never match this query. */
+@media (orientation: landscape) and (min-aspect-ratio: 195/100) {
+  .kid-dialogue,
+  .wrong-notice {
+    --kd-scale: calc(0.78 * 100dvh / 768px);
+  }
+}
+
+/* iPhone landscape only (wide phones, aspect >= 1.95:1): the settings gear grows to the map button's
+   78 px circle, and the clock scales with the viewport height so it keeps the iPad's share of the screen
+   height (118/768 = 15.4%). iPad and desktop never match this query. */
+@media (orientation: landscape) and (min-aspect-ratio: 195/100) {
+  /* Gear and map shrunk ~23% on iPhone. The map icon's drawn circle fills ~53 of its 60 px box; a 54 px gear circle matches it visually. */
+  .story-btn.gear.room-gear {
+    width: 54px;
+    height: 54px;
+  }
+
+  .map-button {
+    width: 60px;
+    height: 60px;
+  }
+
+  /* Clock: ~90 px at 430 px height (66 px was too small, 118 px too big). */
+  .analog-clock {
+    scale: calc(1.36 * 100dvh / 768px);
+    transform-origin: top right;
+  }
+}
+
+/* Composited room-switch crossfade (2026-12-27): ONE outgoing scene layer holding the previous room's
+   background + its kids + Aelia, above the new room's background and characters (z-index 3), below the HUD
+   (5). The parent's opacity fades the whole flattened old scene 1 -> 0 over 0.5 s (same timing/curve as the
+   old .room-bg-fade), so there is no ghosting. Never receives taps. */
+.room-scene-outgoing {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  animation: room-fade 500ms ease-in-out forwards;
+}
+.room-scene-outgoing .room-actors-outgoing {
+  z-index: 3;
+}
+
+/* iPhone landscape only (wide phones, aspect >= 1.95:1): Orphanage Map "Option B" (balanced), picked Dec 27, 2026.
+   Slimmer 37 px header with a 27 px title and a 30 px close button, tighter outer frame, so the map area grows
+   from ~264 to ~331 px tall on 932x430 and shows more of the house. iPad and desktop never match this query. */
+@media (orientation: landscape) and (min-aspect-ratio: 195/100) {
+  .map-backdrop { padding: 8px; }
+  .map-panel { height: 94vh; padding: 8px; }
+  .map-bar { height: 37px; border-bottom-width: 3px; }
+  .map-bar h2 { font-size: 27px; }
+  .map-close {
+    width: 30px;
+    height: 30px;
+    top: 2.5px;
+    right: 10px;
+    border-width: 3px;
+    font-size: 22px;
+    box-shadow: 0 2px 0 #c9944a;
+  }
+  /* Invisible 44x44 px tap area around the 30 px X (the button is already position: absolute, which anchors it).
+     Shifted 6 px left and 7 px down so the whole 44x44 px stays inside .map-inner, whose overflow: hidden and
+     22 px rounded top-right corner would otherwise clip it (checked with hit-testing at 874x402 and 932x430). */
+  .map-close::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(calc(-50% - 6px), calc(-50% + 7px));
+  }
+  .map-art { top: 37px; }
+  /* Keep the 7 room pills + pink pin on their rooms: the art box is wider than the 16:9 map, so object-fit: cover
+     crops the map top and bottom, while the inline pill top (mapY/720) is a share of the art box height. Anchor each
+     pill to the drawn image instead (scaled to the art width): top = mapY*artW/1280 - (artW*720/1280 - artH)/2.
+     !important overrides the inline style. */
+  .map-art { container-type: size; }
+  .map-art > .map-pill:nth-of-type(1) { top: calc(22.8125cqw - 28.125cqw + 50cqh) !important; } /* bedroom */
+  .map-art > .map-pill:nth-of-type(2) { top: calc(20.4688cqw - 28.125cqw + 50cqh) !important; } /* bathroom */
+  .map-art > .map-pill:nth-of-type(3) { top: calc(23.4375cqw - 28.125cqw + 50cqh) !important; } /* library */
+  .map-art > .map-pill:nth-of-type(4) { top: calc(25.1563cqw - 28.125cqw + 50cqh) !important; } /* playroom */
+  .map-art > .map-pill:nth-of-type(5) { top: calc(37.0313cqw - 28.125cqw + 50cqh) !important; } /* checkin */
+  .map-art > .map-pill:nth-of-type(6) { top: calc(36.0938cqw - 28.125cqw + 50cqh) !important; } /* living */
+  .map-art > .map-pill:nth-of-type(7) { top: calc(42.8125cqw - 28.125cqw + 50cqh) !important; } /* kitchen */
 }
